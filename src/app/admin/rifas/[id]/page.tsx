@@ -64,13 +64,13 @@ export default async function AdminRafflePage({ params }: { params: Promise<{ id
         <PriceControl raffleId={raffle.id} priceCents={raffle.priceCents} squareCount={raffle.squareCount} editable={raffle.status === "OPEN"} />
         <div className="card space-y-4 p-5">
           <StatusControl raffleId={raffle.id} status={raffle.status} />
-          {raffle.status !== "DRAWN" && <DrawPanel raffleId={raffle.id} paid={paid.map((s) => ({ id: s.id, label: s.label, owner: s.ownerNickname || s.ownerName || "" }))} />}
+          {(raffle.status === "OPEN" || raffle.status === "CLOSED") && <DrawPanel raffleId={raffle.id} paid={paid.map((s) => ({ id: s.id, label: s.label, owner: s.ownerNickname || s.ownerName || "" }))} />}
         </div>
       </div>
 
       {isMaster(admin.role) && <OwnerControl raffleId={raffle.id} current={raffle.ownerId} admins={admins} />}
 
-      {raffle.prizeType === "POD" && <PodControl raffleId={raffle.id} current={raffle.prizePod} editable={raffle.status !== "DRAWN"} />}
+      {raffle.prizeType === "POD" && <PodControl raffleId={raffle.id} current={raffle.prizePod} editable={raffle.status === "OPEN" || raffle.status === "CLOSED"} />}
 
       {toReview.length > 0 && (
         <section>
@@ -129,7 +129,10 @@ export default async function AdminRafflePage({ params }: { params: Promise<{ id
         )}
       </section>
 
-      <DeleteRaffle raffleId={raffle.id} />
+      <DeleteRaffle
+        raffleId={raffle.id}
+        canDelete={!(raffle.status === "OPEN" || raffle.status === "CLOSED") || !orders.some((o) => o.status === "UNDER_REVIEW" || o.status === "APPROVED")}
+      />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { MAX_PRICE_CENTS, MAX_SQUARES, MIN_PRICE_CENTS, MIN_SQUARES, PRICE_STEP_
 import {
   assertCanManageOrder,
   assertCanManageRaffle,
+  cancelRaffle,
   createRaffle,
   deleteRaffle,
   drawRaffle,
@@ -25,6 +26,7 @@ import {
   setRafflePrizePod,
 } from "@/server/raffles";
 import { getCurrentUser } from "@/server/session";
+import { deleteProof } from "@/server/storage";
 
 // Toda ação de admin confere o papel no servidor: esconder o botão na tela não protege nada.
 async function assertAdmin() {
@@ -211,13 +213,35 @@ export async function drawAction(raffleId: string, manualSquareId?: string): Pro
   });
 }
 
+export async function cancelRaffleAction(raffleId: string): Promise<AdminResult> {
+  const admin = await assertAdmin();
+  if (!uuid.safeParse(raffleId).success) return { error: "Rifa inválida." };
+  const denied = await guardRaffle(admin, raffleId);
+  if (denied) return denied;
+  return run(async () => {
+    const refund = await cancelRaffle(raffleId);
+    revalidatePath(`/admin/rifas/${raffleId}`);
+    revalidatePath(`/rifa/${raffleId}`);
+    revalidatePath("/admin");
+    revalidatePath("/");
+    return refund.people > 0
+      ? `Rifa cancelada. Devolva o dinheiro de ${refund.people} pessoa(s) com casa confirmada (total ${(refund.cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}).`
+      : "Rifa cancelada.";
+  });
+}
+
 export async function deleteRaffleAction(raffleId: string): Promise<AdminResult> {
   const admin = await assertAdmin();
   if (!uuid.safeParse(raffleId).success) return { error: "Rifa inválida." };
   const denied = await guardRaffle(admin, raffleId);
   if (denied) return denied;
-  const result = await run(() => deleteRaffle(raffleId));
+  let files: string[] = [];
+  const result = await run(async () => {
+    files = await deleteRaffle(raffleId);
+    return "Rifa excluída.";
+  });
   if (result.error) return result;
+  await Promise.all(files.map((f) => deleteProof(f)));
   revalidatePath("/");
   redirect("/admin");
 }

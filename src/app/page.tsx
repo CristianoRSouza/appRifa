@@ -41,15 +41,7 @@ export default async function Home({
         </p>
       )}
       {!user ? (
-        <div className="card space-y-3 p-6 text-center">
-          <p className="font-semibold">
-            As rifas são exclusivas de cada admin.
-          </p>
-          <p className="text-sm text-muted">
-            Para participar, crie sua conta e escolha a sua admin (ou abra o{" "}
-            <strong className="text-ink">link de convite</strong> que ela te
-            mandou).
-          </p>
+        <div className="py-4">
           <div className="flex justify-center gap-2">
             <Link href="/cadastrar" className="btn-gold inline-block px-5 py-2">
               Criar conta

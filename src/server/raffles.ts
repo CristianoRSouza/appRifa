@@ -94,7 +94,7 @@ export async function listRaffles(opts: { onlyActive: boolean; audience: string 
     .leftJoin(sold, eq(sold.raffleId, raffles.id))
     .leftJoin(winSq, eq(winSq.id, raffles.winnerSquareId))
     .leftJoin(winUser, eq(winUser.id, winSq.userId))
-    .where(and(opts.onlyActive ? inArray(raffles.status, ["OPEN", "CLOSED", "DRAWN"]) : undefined, ownerFilter(opts.audience)))
+    .where(and(opts.onlyActive ? inArray(raffles.status, ["OPEN", "CLOSED", "DRAWN", "CANCELLED"]) : undefined, ownerFilter(opts.audience)))
     .orderBy(sql`case ${raffles.status} when 'OPEN' then 0 when 'CLOSED' then 1 else 2 end`, desc(raffles.createdAt));
   return rows;
 }
@@ -220,6 +220,7 @@ export async function getOrderForUser(orderId: string, userId: string) {
       createdAt: orders.createdAt,
       // WhatsApp da admin dona da rifa: é para ela que o jogador manda o comprovante
       ownerWhatsapp: owner.whatsapp,
+      raffleStatus: raffles.status,
     })
     .from(orders)
     .innerJoin(raffles, eq(raffles.id, orders.raffleId))
@@ -245,6 +246,9 @@ export async function listOrdersForUser(userId: string) {
       status: orders.status,
       createdAt: orders.createdAt,
       labels: sql<string[]>`coalesce((select array_agg(${squares.label} order by ${squares.position}) from ${squares} where ${squares.orderId} = ${orders.id}), '{}')`,
+      raffleStatus: raffles.status,
+      // A casa sorteada é uma das casas desta escolha
+      won: sql<boolean>`coalesce(${raffles.winnerSquareId} in (select ${squares.id} from ${squares} where ${squares.orderId} = ${orders.id}), false)`,
     })
     .from(orders)
     .innerJoin(raffles, eq(raffles.id, orders.raffleId))
@@ -387,13 +391,54 @@ export async function setRaffleStatus(raffleId: string, status: "OPEN" | "CLOSED
   if (!updated.length) throw new RuleError("Esta rifa já foi sorteada.");
 }
 
+/**
+ * Cancela a rifa (antes do sorteio). As escolhas que esperavam confirmação são canceladas e as casas
+ * delas ficam sem dono (a rifa não vende mais, então ninguém as pega). As confirmadas continuam registradas: a admin precisa devolver o dinheiro
+ * a essas pessoas, e a lista mostra quem são.
+ */
+export async function cancelRaffle(raffleId: string) {
+  return db.transaction(async (tx) => {
+    const [raffle] = await tx.select({ status: raffles.status }).from(raffles).where(eq(raffles.id, raffleId)).for("update");
+    if (!raffle) throw new RuleError("Rifa não encontrada.");
+    if (raffle.status === "DRAWN") throw new RuleError("Esta rifa já foi sorteada e não pode ser cancelada.");
+    if (raffle.status === "CANCELLED") throw new RuleError("Esta rifa já está cancelada.");
+    const pending = await tx
+      .update(orders)
+      .set({ status: "CANCELLED", reviewNote: "Rifa cancelada pela admin." })
+      .where(and(eq(orders.raffleId, raffleId), eq(orders.status, "UNDER_REVIEW")))
+      .returning({ id: orders.id });
+    if (pending.length)
+      await tx
+        .update(squares)
+        // Fica sem dono, mas continua ligada à escolha: o jogador ainda vê o número em "Meus números"
+        .set({ status: "AVAILABLE", userId: null })
+        .where(and(eq(squares.raffleId, raffleId), inArray(squares.orderId, pending.map((o) => o.id))));
+    await tx.update(raffles).set({ status: "CANCELLED" }).where(eq(raffles.id, raffleId));
+    const [refund] = await tx
+      .select({ people: sql<number>`count(distinct ${orders.userId})`.mapWith(Number), cents: sql<number>`coalesce(sum(${orders.totalCents}), 0)`.mapWith(Number) })
+      .from(orders)
+      .where(and(eq(orders.raffleId, raffleId), eq(orders.status, "APPROVED")));
+    return refund; // quem já tinha pago e precisa receber de volta
+  });
+}
+
+/**
+ * Exclui a rifa de vez (some para todos, com casas, escolhas e comprovantes). Rifa em andamento com
+ * casas escolhidas precisa ser cancelada (ou sorteada) antes, para ninguém perder o registro sem aviso.
+ */
 export async function deleteRaffle(raffleId: string) {
-  const [{ paid }] = await db
-    .select({ paid: count() })
-    .from(orders)
-    .where(and(eq(orders.raffleId, raffleId), inArray(orders.status, ["UNDER_REVIEW", "APPROVED"])));
-  if (paid > 0) throw new RuleError("Esta rifa já tem casas escolhidas ou confirmadas. Encerre as vendas em vez de excluir.");
-  await db.delete(raffles).where(eq(raffles.id, raffleId));
+  const [raffle] = await db.select({ status: raffles.status }).from(raffles).where(eq(raffles.id, raffleId)).limit(1);
+  if (!raffle) throw new RuleError("Rifa não encontrada.");
+  if (raffle.status === "OPEN" || raffle.status === "CLOSED") {
+    const [{ taken }] = await db
+      .select({ taken: count() })
+      .from(orders)
+      .where(and(eq(orders.raffleId, raffleId), inArray(orders.status, ["UNDER_REVIEW", "APPROVED"])));
+    if (taken > 0) throw new RuleError("Esta rifa tem casas escolhidas. Cancele a rifa primeiro e depois exclua.");
+  }
+  const proofs = await db.select({ file: orders.proofFile }).from(orders).where(eq(orders.raffleId, raffleId));
+  await db.delete(raffles).where(eq(raffles.id, raffleId)); // casas e escolhas vão junto (cascade)
+  return proofs.map((p) => p.file).filter((f): f is string => !!f); // arquivos de comprovante para apagar
 }
 
 /**
@@ -405,6 +450,7 @@ export async function drawRaffle(raffleId: string, manualSquareId?: string) {
     const [raffle] = await tx.select().from(raffles).where(eq(raffles.id, raffleId)).for("update");
     if (!raffle) throw new RuleError("Rifa não encontrada.");
     if (raffle.status === "DRAWN") throw new RuleError("Esta rifa já foi sorteada.");
+    if (raffle.status === "CANCELLED") throw new RuleError("Esta rifa foi cancelada.");
     const [{ waiting }] = await tx
       .select({ waiting: count() })
       .from(orders)

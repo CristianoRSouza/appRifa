@@ -29,4 +29,5 @@ export const RAFFLE_STATUS_TEXT: Record<string, { text: string; tone: "gold" | "
   OPEN: { text: "Vendas abertas", tone: "ok" },
   CLOSED: { text: "Vendas encerradas", tone: "gold" },
   DRAWN: { text: "Sorteada", tone: "info" },
+  CANCELLED: { text: "Cancelada", tone: "bad" },
 };

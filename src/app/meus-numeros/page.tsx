@@ -21,10 +21,18 @@ export default async function MyOrdersPage() {
       ) : (
         <ul className="space-y-3">
           {orders.map((o) => {
-            const st = ORDER_STATUS_TEXT[o.status];
+            const cancelled = o.raffleStatus === "CANCELLED";
+            const st = o.won
+              ? { text: "🏆 Você ganhou!", tone: "gold" as const }
+              : cancelled
+                ? { text: "Rifa cancelada", tone: "bad" as const }
+                : ORDER_STATUS_TEXT[o.status];
             return (
               <li key={o.id}>
-                <Link href={`/pedido/${o.id}`} className="card block p-4 transition hover:border-gold/60">
+                <Link
+                  href={`/pedido/${o.id}`}
+                  className={`card block p-4 transition hover:border-gold/60 ${o.won ? "border-gold/60" : cancelled ? "border-bad/40" : ""}`}
+                >
                   <div className="mb-2 flex items-start justify-between gap-3">
                     <p className="font-bold">{o.raffleTitle}</p>
                     <Badge tone={st.tone}>{st.text}</Badge>
@@ -34,6 +42,9 @@ export default async function MyOrdersPage() {
                     <p className="font-bold tabular-nums">{formatBRL(o.totalCents)}</p>
                   </div>
                   <p className="mt-1 text-xs text-muted">{formatDateTime(o.createdAt)}</p>
+                  {cancelled && o.status === "APPROVED" && (
+                    <p className="mt-2 text-xs text-bad">A rifa foi cancelada e não terá sorteio. Fale com a admin sobre a devolução do seu dinheiro.</p>
+                  )}
                 </Link>
               </li>
             );

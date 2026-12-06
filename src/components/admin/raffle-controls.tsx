@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { changePriceAction, deleteRaffleAction, drawAction, setOwnerAction, setPrizePodAction, setStatusAction, type AdminResult } from "@/app/actions/admin";
+import { cancelRaffleAction, changePriceAction, deleteRaffleAction, drawAction, setOwnerAction, setPrizePodAction, setStatusAction, type AdminResult } from "@/app/actions/admin";
 import { PodPicker } from "./pod-picker";
 import { formatBRL } from "@/lib/money";
 import { Alert } from "../ui";
@@ -54,9 +54,16 @@ export function PriceControl({ raffleId, priceCents, squareCount, editable }: { 
   );
 }
 
-export function StatusControl({ raffleId, status }: { raffleId: string; status: "OPEN" | "CLOSED" | "DRAWN" }) {
+export function StatusControl({ raffleId, status }: { raffleId: string; status: "OPEN" | "CLOSED" | "DRAWN" | "CANCELLED" }) {
   const { pending, result, run } = useAdminAction();
   if (status === "DRAWN") return <p className="text-sm text-muted">Rifa sorteada. Ela fica visível para todos com o resultado.</p>;
+  if (status === "CANCELLED")
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-muted">Rifa cancelada. Os jogadores veem o aviso de cancelamento. Quando não precisar mais dela, exclua no fim da página.</p>
+        <Feedback result={result} />
+      </div>
+    );
   return (
     <div className="space-y-2">
       <h2 className="font-bold">Vendas</h2>
@@ -65,6 +72,17 @@ export function StatusControl({ raffleId, status }: { raffleId: string; status: 
       ) : (
         <button className="btn-ghost w-full" disabled={pending} onClick={() => run(() => setStatusAction(raffleId, "OPEN"))}>Reabrir vendas</button>
       )}
+      <button
+        className="w-full rounded-xl border border-bad/50 px-4 py-2 text-sm font-semibold text-bad transition hover:bg-bad/10 disabled:opacity-50"
+        disabled={pending}
+        onClick={() =>
+          confirm(
+            "Cancelar esta rifa? Não haverá sorteio. As escolhas aguardando confirmação são canceladas. Quem já teve casa confirmada precisa receber o dinheiro de volta. Não dá para desfazer.",
+          ) && run(() => cancelRaffleAction(raffleId))
+        }
+      >
+        Cancelar rifa
+      </button>
       <Feedback result={result} />
     </div>
   );
@@ -104,17 +122,21 @@ export function DrawPanel({ raffleId, paid }: { raffleId: string; paid: { id: st
   );
 }
 
-export function DeleteRaffle({ raffleId }: { raffleId: string }) {
+export function DeleteRaffle({ raffleId, canDelete }: { raffleId: string; canDelete: boolean }) {
   const { pending, result, run } = useAdminAction();
   return (
     <div className="space-y-2 border-t border-line pt-6">
       <button
         className="btn-danger"
-        disabled={pending}
-        onClick={() => confirm("Excluir esta rifa? Só é possível se ninguém escolheu casas ainda.") && run(() => deleteRaffleAction(raffleId))}
+        disabled={pending || !canDelete}
+        onClick={() =>
+          confirm("Excluir esta rifa de vez? Ela some para todos, junto com as casas, escolhas e comprovantes. Não dá para desfazer.") &&
+          run(() => deleteRaffleAction(raffleId))
+        }
       >
         Excluir rifa
       </button>
+      {!canDelete && <p className="text-xs text-muted">Esta rifa tem casas escolhidas: cancele a rifa (ou sorteie) antes de excluir.</p>}
       <Feedback result={result} />
     </div>
   );

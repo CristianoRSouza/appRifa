@@ -19,7 +19,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const order = await getOrderForUser(id, user.id);
   if (!order) notFound(); // escolha de outra pessoa = "não existe"
 
-  const status = ORDER_STATUS_TEXT[order.status];
+  const raffleCancelled = order.raffleStatus === "CANCELLED";
+  const status = raffleCancelled ? { text: "Rifa cancelada", tone: "bad" as const } : ORDER_STATUS_TEXT[order.status];
   const whatsapp = order.ownerWhatsapp ?? "";
   const waiting = order.status === "UNDER_REVIEW";
   const proofLink = whatsappLink(
@@ -86,7 +87,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </>
       )}
 
-      {order.status === "APPROVED" && <Alert tone="ok">Confirmado pela admin! Estas casas estão no seu nome para o sorteio. Boa sorte! 🍀</Alert>}
+      {raffleCancelled && order.status === "APPROVED" && (
+        <Alert tone="bad">
+          A admin cancelou esta rifa e ela não terá sorteio. Como suas casas estavam confirmadas, fale com ela sobre a devolução do seu dinheiro
+          {whatsapp ? <> (WhatsApp {whatsapp})</> : null}.
+        </Alert>
+      )}
+      {!raffleCancelled && order.status === "APPROVED" && <Alert tone="ok">Confirmado pela admin! Estas casas estão no seu nome para o sorteio. Boa sorte! 🍀</Alert>}
       {order.status === "REJECTED" && (
         <Alert tone="bad">
           A admin não confirmou esta escolha e as casas foram liberadas.{order.reviewNote && <> Motivo: {order.reviewNote}</>}
@@ -94,7 +101,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </Alert>
       )}
       {(order.status === "EXPIRED" || order.status === "CANCELLED") && (
-        <Alert tone="info">Esta escolha foi cancelada. Volte à cartela para escolher de novo.</Alert>
+        <Alert tone="info">
+          {raffleCancelled ? "A admin cancelou esta rifa, e esta escolha foi cancelada junto." : "Esta escolha foi cancelada. Volte à cartela para escolher de novo."}
+        </Alert>
       )}
       {order.hasProof && (
         <a href={`/api/comprovantes/${order.id}`} target="_blank" rel="noopener" className="btn-ghost w-full">

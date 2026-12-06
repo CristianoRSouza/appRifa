@@ -14,7 +14,7 @@ import {
 export const roleEnum = pgEnum("role", ["USER", "ADMIN", "MASTER"]);
 export const raffleModeEnum = pgEnum("raffle_mode", ["NUMBERS", "NAMES"]);
 export const prizeTypeEnum = pgEnum("prize_type", ["MONEY", "POD"]);
-export const raffleStatusEnum = pgEnum("raffle_status", ["OPEN", "CLOSED", "DRAWN"]);
+export const raffleStatusEnum = pgEnum("raffle_status", ["OPEN", "CLOSED", "DRAWN", "CANCELLED"]);
 export const squareStatusEnum = pgEnum("square_status", ["AVAILABLE", "RESERVED", "PENDING", "PAID"]);
 export const orderStatusEnum = pgEnum("order_status", [
   "AWAITING_PROOF", // (não usado mais: versão antiga com prazo para pagar)

@@ -53,6 +53,11 @@ export default async function RafflePage({ params }: { params: Promise<{ id: str
           </Alert>
         </div>
       )}
+      {raffle.status === "CANCELLED" && (
+        <div className="mb-5">
+          <Alert tone="bad">Esta rifa foi cancelada e não terá sorteio. Se você pagou por alguma casa, fale com a admin sobre a devolução.</Alert>
+        </div>
+      )}
       {raffle.status === "CLOSED" && !winner && (
         <div className="mb-5"><Alert tone="gold">As vendas foram encerradas. Aguarde o sorteio!</Alert></div>
       )}

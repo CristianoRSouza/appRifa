@@ -15,10 +15,13 @@ import {
   assertCanManageOrder,
   assertCanManageRaffle,
   audienceOf,
+  cancelRaffle,
+  deleteRaffle,
   countPendingReviews,
   getProofForViewer,
   getRaffleForPlayer,
   listOrdersForAdmin,
+  listOrdersForUser,
   listRaffles,
   type Viewer,
   reviewOrder,
@@ -387,5 +390,68 @@ describe("separação por admin", () => {
     expect(pendAna.every((o) => o.raffleId === rAna.id)).toBe(true);
     const todas = await listRaffles({ onlyActive: false, audience: audienceOf(MASTER_VIEW) });
     expect(todas.map((r) => r.id).sort()).toEqual([rAna.id, rBia.id, ...(await listRaffles({ onlyActive: false, audience: ADM })).map((r) => r.id)].sort());
+  });
+});
+
+describe("cancelar e excluir rifa", () => {
+  it("cancelar: libera as casas aguardando, mantém as confirmadas e informa quanto devolver", async () => {
+    const u1 = await newUser();
+    const u2 = await newUser();
+    const { id, sq } = await newRaffle(1000);
+    const pago = await createOrder(u1.id, id, [sq[0].id, sq[1].id]);
+    await reviewOrder(pago, true, "");
+    const aguardando = await createOrder(u2.id, id, [sq[2].id]);
+    const refund = await cancelRaffle(id);
+    expect(refund).toEqual({ people: 1, cents: 2000 });
+    const [r] = await db.select().from(raffles).where(eq(raffles.id, id));
+    expect(r.status).toBe("CANCELLED");
+    const [o] = await db.select().from(orders).where(eq(orders.id, aguardando));
+    expect(o.status).toBe("CANCELLED");
+    const casas = await db.select().from(squares).where(eq(squares.raffleId, id));
+    expect(casas.find((c) => c.id === sq[2].id)!.status).toBe("AVAILABLE");
+    expect(casas.find((c) => c.id === sq[0].id)!.status).toBe("PAID");
+    // Cancelada: não vende, não sorteia, não cancela de novo
+    await expect(createOrder(u2.id, id, [sq[3].id])).rejects.toThrow(/encerradas/);
+    await expect(drawRaffle(id)).rejects.toThrow(/cancelada/);
+    await expect(cancelRaffle(id)).rejects.toThrow(/já está cancelada/);
+    // O jogador ainda vê a rifa, com o status de cancelada
+    expect((await getRaffleForPlayer(id, u1))!.raffle.status).toBe("CANCELLED");
+    // Em "Meus números" a escolha confirmada aparece com a rifa cancelada
+    const [minha] = await listOrdersForUser(u1.id);
+    expect(minha.status).toBe("APPROVED");
+    expect(minha.raffleStatus).toBe("CANCELLED");
+    expect(minha.won).toBe(false);
+    // A escolha que esperava confirmação também continua mostrando o número
+    const [dela] = await listOrdersForUser(u2.id);
+    expect(dela.status).toBe("CANCELLED");
+    expect(dela.labels).toEqual([sq[2].label]);
+  });
+
+  it("rifa sorteada não pode ser cancelada", async () => {
+    const u = await newUser();
+    const { id, sq } = await newRaffle();
+    await reviewOrder(await createOrder(u.id, id, [sq[0].id]), true, "");
+    await drawRaffle(id);
+    await expect(cancelRaffle(id)).rejects.toThrow(/sorteada/);
+    expect((await listOrdersForUser(u.id))[0].won).toBe(true); // "Você ganhou!" em Meus números
+  });
+
+  it("excluir: em andamento com casas escolhidas exige cancelar antes; cancelada ou sorteada pode", async () => {
+    const u = await newUser();
+    const a = await newRaffle();
+    await createOrder(u.id, a.id, [a.sq[0].id]);
+    await expect(deleteRaffle(a.id)).rejects.toThrow(/Cancele a rifa primeiro/);
+    await cancelRaffle(a.id);
+    await deleteRaffle(a.id);
+    expect(await db.select().from(raffles).where(eq(raffles.id, a.id))).toHaveLength(0);
+
+    const b = await newRaffle();
+    await reviewOrder(await createOrder(u.id, b.id, [b.sq[0].id]), true, "");
+    await drawRaffle(b.id);
+    await deleteRaffle(b.id);
+    expect(await db.select().from(orders).where(eq(orders.raffleId, b.id))).toHaveLength(0);
+
+    const vazia = await newRaffle();
+    await deleteRaffle(vazia.id); // sem ninguém: exclui direto
   });
 });
