@@ -1,0 +1,17 @@
+# Banco de dados da Rifa para desenvolvimento local.
+# Subir: docker compose up -d
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rifa-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rifa
+      POSTGRES_USER: rifa
+      POSTGRES_PASSWORD: rifa_dev_senha
+    ports:
+      - "5434:5432"
+    volumes:
+      - rifa_pg:/var/lib/postgresql/data
+volumes:
+  rifa_pg:

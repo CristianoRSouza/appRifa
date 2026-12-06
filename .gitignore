@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Segredos e uploads
+.env*.local
+.env.production
+/storage/
+
+# Modelos sem segredo: estes vão para o git
+!.env.example
+!.env.production.example

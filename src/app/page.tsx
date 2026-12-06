@@ -1,69 +1,58 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Badge, PriceTag, ProgressBar } from "@/components/ui";
+import { formatDate, prizeText, RAFFLE_STATUS_TEXT } from "@/lib/format";
+import { PodImage } from "@/components/pod-image";
+import { listRaffles } from "@/server/raffles";
 
-export default function Home() {
+export default async function Home() {
+  const raffles = await listRaffles({ onlyActive: true });
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div>
+      <section className="mb-8">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+          Escolha sua casa e <span className="text-gold">concorra</span>
+        </h1>
+        <p className="mt-2 max-w-xl text-muted">
+          Escolha suas casas e aguarde a confirmação da admin: depois de
+          confirmada, a casa fica no seu nome para o sorteio.
+        </p>
+      </section>
+
+      {raffles.length === 0 ? (
+        <div className="card p-8 text-center text-muted">Nenhuma rifa no momento. Volte em breve!</div>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2">
+          {raffles.map((r) => {
+            const status = RAFFLE_STATUS_TEXT[r.status];
+            return (
+              <li key={r.id}>
+                <Link href={`/rifa/${r.id}`} className="card block p-5 transition hover:border-gold/60">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <h2 className="text-lg font-bold leading-tight">{r.title}</h2>
+                    <Badge tone={status.tone}>{status.text}</Badge>
+                  </div>
+                  <div className="mb-4 flex items-center gap-3">
+                    <PodImage podId={r.prizeType === "POD" ? r.prizePod : null} size={44} zoom={false} />
+                    <p className="text-sm">
+                      <span className="text-muted">Prêmio: </span>
+                      <span className="font-semibold">{prizeText(r)}</span>
+                    </p>
+                  </div>
+                  <div className="mb-4 flex items-end justify-between gap-3">
+                    <PriceTag cents={r.priceCents} />
+                    <div className="text-right text-xs text-muted">
+                      <p>{r.mode === "NAMES" ? "Casas com nomes" : "Casas com números"}</p>
+                      {r.drawDate && <p>Sorteio: {formatDate(r.drawDate)}</p>}
+                    </div>
+                  </div>
+                  <ProgressBar taken={r.taken} total={r.squareCount} />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

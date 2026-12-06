@@ -1,0 +1,21 @@
+{
+	servers {
+		# Derruba conexões que enviam dados devagar de propósito para prender o servidor (slowloris)
+		timeouts {
+			read_header 10s
+			read_body 15s
+			write 30s
+			idle 2m
+		}
+	}
+}
+
+{$APP_DOMAIN} {
+	encode gzip
+	# O app não recebe arquivos: nenhum envio legítimo passa de alguns KB
+	request_body {
+		max_size 1MB
+	}
+	# O Caddy substitui o X-Forwarded-For pelo IP real de quem conectou (um IP forjado pelo cliente é descartado)
+	reverse_proxy app:3000
+}

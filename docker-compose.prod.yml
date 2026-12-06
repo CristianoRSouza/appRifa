@@ -1,0 +1,49 @@
+# Produção: Caddy (HTTPS automático) → app Next.js → PostgreSQL.
+#   cp .env.production.example .env.production   (e preencha)
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# O domínio (APP_DOMAIN) precisa apontar para o IP do servidor antes de subir.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      - APP_DOMAIN=${APP_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [app]
+
+  app:
+    build: .
+    restart: unless-stopped
+    # Sem porta publicada: só o Caddy fala com o app
+    environment:
+      - DATABASE_URL=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      - STORAGE_DIR=/data/comprovantes
+      - TRUST_PROXY=true
+    volumes:
+      - comprovantes:/data/comprovantes
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # Sem porta publicada: o banco não fica exposto na internet
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      retries: 10
+
+volumes:
+  postgres_data:
+  comprovantes:
+  caddy_data:
