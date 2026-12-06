@@ -12,7 +12,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
-  description: "Escolha sua casa e concorra.",
+  description: "Faça sua aposta.",
 };
 
 export const viewport: Viewport = { themeColor: "#0b0d12" };

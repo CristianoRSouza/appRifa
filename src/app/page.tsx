@@ -11,7 +11,7 @@ export default async function Home() {
     <div>
       <section className="mb-8">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Escolha sua casa e <span className="text-gold">concorra</span>
+          Faça sua <span className="text-gold">Aposta</span>
         </h1>
         <p className="mt-2 max-w-xl text-muted">
           Escolha suas casas e aguarde a confirmação da admin: depois de
