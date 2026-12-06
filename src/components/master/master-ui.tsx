@@ -29,7 +29,7 @@ function NewPassword({ password, who }: { password: string; who?: string }) {
           {copied ? "Copiada" : "Copiar"}
         </button>
       </div>
-      <p className="mt-1.5 text-xs text-muted">Passe para a pessoa e peça para trocar em Conta → Trocar senha.</p>
+      <p className="mt-1.5 text-xs text-muted">Passe para a pessoa. No primeiro acesso, ela é levada direto para criar a própria senha.</p>
     </div>
   );
 }

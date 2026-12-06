@@ -40,6 +40,8 @@ export const users = pgTable("users", {
   role: roleEnum("role").notNull().default("USER"),
   // Conta bloqueada pela master: não entra e perde as sessões abertas
   blocked: boolean("blocked").notNull().default(false),
+  // Senha provisória (criada ou redefinida pela master): a pessoa precisa trocar ao entrar
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   // Jogador: a admin de quem é cliente (só vê as rifas dela). Vem do link de convite usado no cadastro.
   adminId: uuid("admin_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
   // Admin: código do link de convite (/c/<código>) que ela manda para os clientes

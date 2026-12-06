@@ -92,7 +92,7 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
     return { error: "Muitas tentativas. Espere alguns minutos e tente de novo.", values };
 
   const [user] = await db
-    .select({ id: users.id, passwordHash: users.passwordHash, role: users.role, blocked: users.blocked })
+    .select({ id: users.id, passwordHash: users.passwordHash, role: users.role, blocked: users.blocked, mustChange: users.mustChangePassword })
     .from(users)
     .where(eq(users.email, parsed.data.email))
     .limit(1);
@@ -108,6 +108,8 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   }
 
   await createSession(user.id);
+  // Entrou com a senha provisória que a master passou: vai direto trocar
+  if (user.mustChange) redirect("/conta?trocar=1");
   const next = safeNext(form.get("next"));
   redirect(next === "/" && isAdmin(user.role) ? "/admin" : next);
 }

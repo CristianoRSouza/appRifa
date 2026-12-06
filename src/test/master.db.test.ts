@@ -56,6 +56,7 @@ describe("área master", () => {
     expect(row.whatsapp).toBe("41988887777");
     expect(row.passwordHash).not.toContain(password); // nunca guarda a senha em texto
     expect(await verifyPassword(password, row.passwordHash)).toBe(true);
+    expect(row.mustChangePassword).toBe(true); // senha provisória: troca no primeiro acesso
     await expect(createAdminAccount({ name: "Outra Pessoa", email: "ana@t.com", phone: "41900000000" })).rejects.toThrow(/Já existe/);
   });
 
@@ -88,6 +89,7 @@ describe("área master", () => {
     const row = await userRow(user);
     expect(await verifyPassword("senha-antiga-123", row.passwordHash)).toBe(false);
     expect(await verifyPassword(nova, row.passwordHash)).toBe(true);
+    expect(row.mustChangePassword).toBe(true);
     expect(await sessionsOf(user)).toBe(0);
   });
 
@@ -125,7 +127,9 @@ describe("área master", () => {
     const user = await person("USER", "senha-antiga-123");
     await openSession(user);
     await expect(changeOwnPassword(user, "errada", "nova-senha-456")).rejects.toThrow(/incorreta/);
+    await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, user));
     await changeOwnPassword(user, "senha-antiga-123", "nova-senha-456");
+    expect((await userRow(user)).mustChangePassword).toBe(false); // trocou: não pede mais
     expect(await verifyPassword("nova-senha-456", (await userRow(user)).passwordHash)).toBe(true);
     expect(await sessionsOf(user)).toBe(0);
   });

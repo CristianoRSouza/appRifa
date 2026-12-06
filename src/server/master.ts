@@ -117,6 +117,7 @@ export async function createAdminAccount(input: { name: string; email: string; p
       passwordHash: await hashPassword(password),
       role: "ADMIN",
       inviteCode: newInviteCode(),
+      mustChangePassword: true,
     })
     .onConflictDoNothing({ target: users.email })
     .returning({ id: users.id });
@@ -161,7 +162,7 @@ export async function setClientAdmin(actorId: string, targetId: string, adminId:
 export async function resetPersonPassword(actorId: string, targetId: string) {
   await loadTarget(actorId, targetId);
   const password = tempPassword();
-  await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, targetId));
+  await db.update(users).set({ passwordHash: await hashPassword(password), mustChangePassword: true }).where(eq(users.id, targetId));
   await db.delete(sessions).where(eq(sessions.userId, targetId));
   return password;
 }
@@ -177,6 +178,6 @@ export async function setPersonBlocked(actorId: string, targetId: string, blocke
 export async function changeOwnPassword(userId: string, current: string, next: string) {
   const [row] = await db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, userId)).limit(1);
   if (!row || !(await verifyPassword(current, row.hash))) throw new RuleError("A senha atual está incorreta.");
-  await db.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, userId));
+  await db.update(users).set({ passwordHash: await hashPassword(next), mustChangePassword: false }).where(eq(users.id, userId));
   await db.delete(sessions).where(eq(sessions.userId, userId));
 }

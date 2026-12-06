@@ -13,7 +13,7 @@ const SESSION_DAYS = 30;
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export type CurrentUser = { id: string; name: string; nickname: string; email: string; phone: string; role: Role; adminId: string | null };
+export type CurrentUser = { id: string; name: string; nickname: string; email: string; phone: string; role: Role; adminId: string | null; mustChangePassword: boolean };
 
 export async function createSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
@@ -40,7 +40,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token || token.length > 100) return null;
   const [row] = await db
-    .select({ id: users.id, name: users.name, nickname: users.nickname, email: users.email, phone: users.phone, role: users.role, adminId: users.adminId })
+    .select({ id: users.id, name: users.name, nickname: users.nickname, email: users.email, phone: users.phone, role: users.role, adminId: users.adminId, mustChangePassword: users.mustChangePassword })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     // Conta bloqueada pela master perde o acesso na hora, mesmo com sessão aberta
@@ -59,6 +59,7 @@ export async function requireAdmin(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/entrar?next=/admin");
   if (!isAdmin(user.role)) redirect("/");
+  if (user.mustChangePassword) redirect("/conta?trocar=1"); // senha provisória: troca antes de usar o painel
   return user;
 }
 
@@ -67,6 +68,7 @@ export async function requireMaster(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/entrar?next=/admin/master");
   if (!isMaster(user.role)) redirect(isAdmin(user.role) ? "/admin" : "/");
+  if (user.mustChangePassword) redirect("/conta?trocar=1");
   return user;
 }
 

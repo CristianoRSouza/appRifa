@@ -21,6 +21,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <p className="break-all"><span className="text-muted">E-mail:</span> {user.email}</p>
         <p><span className="text-muted">Telefone:</span> {user.phone}</p>
       </div>
+      {user.mustChangePassword && (
+        <Alert tone="bad">
+          Você entrou com uma senha provisória. Crie a sua senha agora: em &quot;Senha atual&quot;, digite a senha provisória que recebeu.
+        </Alert>
+      )}
       {ok && <Alert tone="ok">Senha trocada. Os outros aparelhos conectados foram desconectados.</Alert>}
       <ChangePasswordForm />
     </div>
