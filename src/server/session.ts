@@ -6,13 +6,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
+import { isAdmin, isMaster, type Role } from "@/lib/roles";
 
 const COOKIE = "rifa_session";
 const SESSION_DAYS = 30;
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export type CurrentUser = { id: string; name: string; nickname: string; email: string; phone: string; role: "USER" | "ADMIN" };
+export type CurrentUser = { id: string; name: string; nickname: string; email: string; phone: string; role: Role };
 
 export async function createSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
@@ -42,7 +43,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     .select({ id: users.id, name: users.name, nickname: users.nickname, email: users.email, phone: users.phone, role: users.role })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date())))
+    // Conta bloqueada pela master perde o acesso na hora, mesmo com sessão aberta
+    .where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date()), eq(users.blocked, false)))
     .limit(1);
   return row ?? null;
 });
@@ -56,7 +58,15 @@ export async function requireUser(next?: string): Promise<CurrentUser> {
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/entrar?next=/admin");
-  if (user.role !== "ADMIN") redirect("/");
+  if (!isAdmin(user.role)) redirect("/");
+  return user;
+}
+
+/** Só a master (dona do app): usuários, admins e senhas. */
+export async function requireMaster(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/entrar?next=/admin/master");
+  if (!isMaster(user.role)) redirect(isAdmin(user.role) ? "/admin" : "/");
   return user;
 }
 

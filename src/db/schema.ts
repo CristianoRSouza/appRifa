@@ -1,4 +1,5 @@
 import {
+  boolean,
   integer,
   pgEnum,
   pgTable,
@@ -9,7 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const roleEnum = pgEnum("role", ["USER", "ADMIN"]);
+export const roleEnum = pgEnum("role", ["USER", "ADMIN", "MASTER"]);
 export const raffleModeEnum = pgEnum("raffle_mode", ["NUMBERS", "NAMES"]);
 export const prizeTypeEnum = pgEnum("prize_type", ["MONEY", "POD"]);
 export const raffleStatusEnum = pgEnum("raffle_status", ["OPEN", "CLOSED", "DRAWN"]);
@@ -36,6 +37,8 @@ export const users = pgTable("users", {
   whatsapp: text("whatsapp").notNull().default(""),
   passwordHash: text("password_hash").notNull(),
   role: roleEnum("role").notNull().default("USER"),
+  // Conta bloqueada pela master: não entra e perde as sessões abertas
+  blocked: boolean("blocked").notNull().default(false),
   createdAt: createdAt(),
 });
 

@@ -32,7 +32,7 @@ export function PodPicker({ name, value, onChange }: { name?: string; value: str
                     className={`overflow-hidden rounded-xl border-2 bg-surface-2 text-left transition ${selected ? "border-gold" : "border-transparent hover:border-line"}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- imagens locais e pequenas */}
-                    <img src={podImage(pod)} alt="" className="aspect-[5/8] w-full object-cover" loading="lazy" />
+                    <img src={podImage(pod)} alt="" className="aspect-square w-full bg-white object-contain" loading="lazy" />
                     <span className={`block px-1.5 py-1 text-[11px] leading-tight ${selected ? "font-bold text-gold" : "text-muted"}`}>{pod.flavor}</span>
                   </button>
                 );

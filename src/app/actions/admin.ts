@@ -7,6 +7,7 @@ import { NAME_POOL, randomNames, randomNumbers, sequentialNumbers, validateNames
 import { parseBRLToCents } from "@/lib/money";
 import { whatsappDigits } from "@/lib/whatsapp";
 import { getPod, podName } from "@/lib/pods";
+import { isAdmin } from "@/lib/roles";
 import { MAX_PRICE_CENTS, MAX_SQUARES, MIN_PRICE_CENTS, MIN_SQUARES, PRICE_STEP_CENTS } from "@/lib/rules";
 import {
   createRaffle,
@@ -26,7 +27,7 @@ import { getCurrentUser } from "@/server/session";
 // Toda ação de admin confere o papel no servidor: esconder o botão na tela não protege nada.
 async function assertAdmin() {
   const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN") throw new Error("Acesso negado.");
+  if (!user || !isAdmin(user.role)) throw new Error("Acesso negado.");
   return user;
 }
 

@@ -8,6 +8,7 @@ import { users } from "@/db/schema";
 import { rateLimit } from "@/lib/rate-limit";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "@/server/password";
 import { clientIp, createSession, destroySession } from "@/server/session";
+import { isAdmin } from "@/lib/roles";
 
 export type FormState = { error?: string; values?: Record<string, string> };
 
@@ -84,17 +85,18 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
     return { error: "Muitas tentativas. Espere alguns minutos e tente de novo.", values };
 
   const [user] = await db
-    .select({ id: users.id, passwordHash: users.passwordHash, role: users.role })
+    .select({ id: users.id, passwordHash: users.passwordHash, role: users.role, blocked: users.blocked })
     .from(users)
     .where(eq(users.email, parsed.data.email))
     .limit(1);
   // Mesmo sem usuário, calcula um hash: o tempo de resposta não revela se o e-mail existe
   const ok = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok) return { error: "E-mail ou senha incorretos.", values };
+  if (user.blocked) return { error: "Esta conta está bloqueada. Fale com a administração.", values };
 
   await createSession(user.id);
   const next = safeNext(form.get("next"));
-  redirect(next === "/" && user.role === "ADMIN" ? "/admin" : next);
+  redirect(next === "/" && isAdmin(user.role) ? "/admin" : next);
 }
 
 export async function logoutAction() {

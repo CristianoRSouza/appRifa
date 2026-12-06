@@ -26,7 +26,7 @@ export function PodImage({ podId, size = 64, zoom = true }: { podId: string | nu
   const name = podName(pod);
   const thumb = (
     // eslint-disable-next-line @next/next/no-img-element -- imagens locais e pequenas; o otimizador não ajuda aqui
-    <img src={podImage(pod)} alt={name} width={size} height={Math.round(size * 1.6)} className="h-auto rounded-lg border border-line object-cover" style={{ width: size }} />
+    <img src={podImage(pod)} alt={name} width={size} height={size} className="aspect-square rounded-lg border border-line bg-white object-contain" style={{ width: size, height: size }} />
   );
 
   if (!zoom) return thumb;

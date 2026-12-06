@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { countPendingReviews, getAdminWhatsapp } from "@/server/raffles";
 import { requireAdmin } from "@/server/session";
+import { isMaster } from "@/lib/roles";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin(); // toda página dentro de /admin exige a admin logada
@@ -10,6 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin", text: "Rifas" },
     { href: "/admin/comprovantes", text: "Confirmar", count: pending },
     { href: "/admin/config", text: "Meu WhatsApp", warn: !hasWhatsapp },
+    ...(isMaster(admin.role) ? [{ href: "/admin/master", text: "★ Master" }] : []),
   ];
   return (
     <div>

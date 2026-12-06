@@ -6,6 +6,7 @@ import { APP_NAME } from "@/lib/brand";
 import { countPendingReviews } from "@/server/raffles";
 import { getCurrentUser } from "@/server/session";
 import "./globals.css";
+import { isAdmin } from "@/lib/roles";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -19,7 +20,7 @@ export const viewport: Viewport = { themeColor: "#0b0d12" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
-  const pending = user?.role === "ADMIN" ? await countPendingReviews() : 0;
+  const pending = isAdmin(user?.role) ? await countPendingReviews() : 0;
 
   return (
     <html lang="pt-BR" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
@@ -32,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Link>
             {user ? (
               <>
-                {user.role === "ADMIN" ? (
+                {isAdmin(user.role) ? (
                   <Link href="/admin" className="btn-ghost relative px-3 py-1.5 text-sm">
                     Painel
                     {pending > 0 && (
@@ -46,6 +47,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     Meus números
                   </Link>
                 )}
+                <Link href="/conta" className="px-2 py-1.5 text-sm text-muted hover:text-ink">
+                  Conta
+                </Link>
                 <form action={logoutAction}>
                   <button className="px-2 py-1.5 text-sm text-muted hover:text-ink">Sair</button>
                 </form>

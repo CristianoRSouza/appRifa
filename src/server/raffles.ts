@@ -5,6 +5,7 @@ import { db, type Tx } from "@/db";
 import { alias } from "drizzle-orm/pg-core";
 import { orders, raffles, squares, users } from "@/db/schema";
 import { getPod, podName } from "@/lib/pods";
+import { isAdmin, type Role } from "@/lib/roles";
 import { MAX_OPEN_ORDERS_PER_USER, MAX_PENDING_SQUARES_PER_RAFFLE, MAX_PRICE_CENTS, MIN_PRICE_CENTS, MAX_SQUARES, MAX_SQUARES_PER_ORDER, MIN_SQUARES } from "@/lib/rules";
 
 export class RuleError extends Error {}
@@ -236,14 +237,14 @@ export async function cancelOrder(userId: string, orderId: string) {
 }
 
 /** Comprovante só pode ser visto pelo dono da reserva ou pela admin. */
-export async function getProofForViewer(orderId: string, viewer: { id: string; role: string }) {
+export async function getProofForViewer(orderId: string, viewer: { id: string; role: Role }) {
   const [order] = await db
     .select({ userId: orders.userId, proofFile: orders.proofFile, proofMime: orders.proofMime })
     .from(orders)
     .where(eq(orders.id, orderId))
     .limit(1);
   if (!order?.proofFile || !order.proofMime) return null;
-  if (viewer.role !== "ADMIN" && viewer.id !== order.userId) return null;
+  if (!isAdmin(viewer.role) && viewer.id !== order.userId) return null;
   return { file: order.proofFile, mime: order.proofMime };
 }
 
@@ -257,7 +258,7 @@ export async function listAdmins() {
   return db
     .select({ id: users.id, name: users.name, whatsapp: users.whatsapp })
     .from(users)
-    .where(eq(users.role, "ADMIN"))
+    .where(inArray(users.role, ["ADMIN", "MASTER"]))
     .orderBy(asc(users.name));
 }
 
@@ -452,12 +453,12 @@ export async function countPendingReviews() {
 }
 
 export async function setAdminWhatsapp(adminId: string, whatsapp: string) {
-  await db.update(users).set({ whatsapp }).where(and(eq(users.id, adminId), eq(users.role, "ADMIN")));
+  await db.update(users).set({ whatsapp }).where(and(eq(users.id, adminId), inArray(users.role, ["ADMIN", "MASTER"])));
 }
 
 /** Passa a rifa para outra admin (os comprovantes passam a ir para o WhatsApp dela). */
 export async function setRaffleOwner(raffleId: string, ownerId: string) {
-  const [admin] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), eq(users.role, "ADMIN"))).limit(1);
+  const [admin] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), inArray(users.role, ["ADMIN", "MASTER"]))).limit(1);
   if (!admin) throw new RuleError("Escolha uma admin válida.");
   await db.update(raffles).set({ ownerId }).where(eq(raffles.id, raffleId));
 }

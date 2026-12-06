@@ -22,7 +22,7 @@ npm run dev                          # http://localhost:3000
 **Admin** (entra em `/admin`):
 - **Meu WhatsApp:** cada admin cadastra o próprio número. O botão de comprovante de cada rifa abre conversa com a **responsável** por ela (quem criou; dá para trocar na tela da rifa, em "Responsável pela rifa"). Sem número cadastrado, o painel mostra um aviso.
 - **Nova rifa:** nome, data do sorteio, valor de cada casa (botões + e −), o tipo das casas e o prêmio.
-  - Prêmio Pod com foto: a admin escolhe num catálogo de 13 pods (Ignite V55, V80 e Sweet; Elf Bar BC15K), e a descrição é preenchida sozinha. O jogador vê a foto pequena e, ao tocar nela, a foto amplia. A foto pode ser trocada na tela da rifa até o sorteio. Para incluir um pod novo, coloque a foto em `public/pods/<id>.webp` e acrescente uma linha em `src/lib/pods.ts`.
+  - Prêmio Pod com foto: a admin escolhe num catálogo de 13 pods (Ignite V55, V80 e V400 Sweet; Elf Bar BC15K, com fotos de catálogo de lojas), e a descrição é preenchida sozinha. O jogador vê a foto pequena e, ao tocar nela, a foto amplia. A foto pode ser trocada na tela da rifa até o sorteio. Para incluir um pod novo, coloque a foto em `public/pods/<id>.webp` e acrescente uma linha em `src/lib/pods.ts`.
   - Quantidade de casas: de 2 a 100, com botões + e − e atalhos (2, 5, 10, 20, 40, 50, 100). Fica fixa depois de criada.
   - Tipos de casa: números em sequência (01 a N; com 100 casas, 001 a 100), números aleatórios de 000 a 999, nomes escolhidos pelo app (até 60) ou nomes digitados.
   - Prêmio: dinheiro (com o valor) ou Pod (com a descrição).
@@ -98,3 +98,16 @@ O Caddy emite o certificado HTTPS sozinho. O banco não fica exposto na internet
 4. Rode `npm run railway:admin -- email@dela.com "Nome" 13999999999` para criar a admin. O comando pede a senha.
 
 Quando o app também rodar no Railway, use a URL **interna** (`DATABASE_URL` do Postgres) nas variáveis do serviço do app. A URL pública serve só para rodar esses comandos do seu computador.
+
+## Níveis de acesso
+
+| Nível | O que faz |
+|---|---|
+| Jogador | Escolhe casas, cancela enquanto a escolha não foi confirmada, troca a própria senha em **Conta** |
+| Admin | Tudo do jogador, mais criar e gerenciar rifas, confirmar escolhas, sortear e cadastrar o próprio WhatsApp |
+| Master | Tudo da admin, mais a aba **★ Master**: ver todos os cadastros (jogadores e admins) com busca, criar admins, tornar ou tirar admin, redefinir a senha de qualquer pessoa e bloquear ou desbloquear contas |
+
+- **Senhas não podem ser vistas por ninguém, nem pela master.** O banco guarda só o hash (scrypt), que não volta a ser senha. Quando alguém esquece a senha, a master usa **Redefinir senha**: o app gera uma senha provisória, mostra uma única vez e desconecta a pessoa.
+- Ao tirar o acesso de uma admin, as rifas dela passam para a master.
+- Uma conta bloqueada sai na hora e não consegue entrar.
+- A conta master só é criada pelo terminal: `npm run admin -- email "Nome Completo" telefone --master` (no Railway: `npm run railway:admin -- ... --master`).

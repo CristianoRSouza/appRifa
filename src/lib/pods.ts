@@ -1,5 +1,5 @@
 // Catálogo de pods com foto, para a admin escolher como prêmio.
-// As fotos ficam em public/pods (recortadas da foto do estoque). Para incluir um pod novo: coloque a
+// As fotos ficam em public/pods (fotos de catálogo de lojas, padronizadas em 640x640 com fundo branco). Para incluir um pod novo: coloque a
 // imagem em public/pods/<id>.webp e acrescente uma linha aqui.
 
 export type Pod = { id: string; brand: string; model: string; flavor: string };
@@ -10,9 +10,9 @@ export const POD_CATALOG: readonly Pod[] = [
   { id: "ignite-v55-minty-melon", brand: "Ignite", model: "V55", flavor: "Minty Melon" },
   { id: "ignite-v80-frozen-mint", brand: "Ignite", model: "V80", flavor: "Frozen Mint" },
   { id: "ignite-v80-arctic-gum", brand: "Ignite", model: "V80", flavor: "Arctic Gum" },
-  { id: "ignite-sweet-cool-menthol", brand: "Ignite", model: "Sweet", flavor: "Cool Menthol" },
-  { id: "ignite-sweet-banana-cherry", brand: "Ignite", model: "Sweet", flavor: "Banana Cherry" },
-  { id: "ignite-sweet-strawberry-apple-watermelon", brand: "Ignite", model: "Sweet", flavor: "Strawberry Apple Watermelon" },
+  { id: "ignite-sweet-cool-menthol", brand: "Ignite", model: "V400 Sweet", flavor: "Cool Menthol" },
+  { id: "ignite-sweet-banana-cherry", brand: "Ignite", model: "V400 Sweet", flavor: "Banana Cherry" },
+  { id: "ignite-sweet-strawberry-apple-watermelon", brand: "Ignite", model: "V400 Sweet", flavor: "Strawberry Apple Watermelon" },
   { id: "elfbar-bc15k-watermelon-ice", brand: "Elf Bar", model: "BC15K", flavor: "Watermelon Ice" },
   { id: "elfbar-bc15k-strawberry-ice", brand: "Elf Bar", model: "BC15K", flavor: "Strawberry Ice" },
   { id: "elfbar-bc15k-green-apple-ice", brand: "Elf Bar", model: "BC15K", flavor: "Green Apple Ice" },
