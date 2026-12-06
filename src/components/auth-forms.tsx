@@ -28,11 +28,23 @@ export function LoginForm({ next }: { next: string }) {
   );
 }
 
-export function RegisterForm({ next }: { next: string }) {
+export function RegisterForm({ next, admins }: { next: string; admins?: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(registerAction, {});
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="next" value={next} />
+      {admins && (
+        <div>
+          <label className="label" htmlFor="adminId">Sua admin</label>
+          <select className="field" id="adminId" name="adminId" required defaultValue={state.values?.adminId ?? ""}>
+            <option value="" disabled>Escolha quem organiza as suas rifas</option>
+            {admins.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-muted">Você vai ver só as rifas dela. Depois não dá para trocar sozinho.</p>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="name">Nome completo</label>
         <input className="field" id="name" name="name" autoComplete="name" required minLength={5} maxLength={80} defaultValue={state.values?.name} />

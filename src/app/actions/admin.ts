@@ -7,9 +7,11 @@ import { NAME_POOL, randomNames, randomNumbers, sequentialNumbers, validateNames
 import { parseBRLToCents } from "@/lib/money";
 import { whatsappDigits } from "@/lib/whatsapp";
 import { getPod, podName } from "@/lib/pods";
-import { isAdmin } from "@/lib/roles";
+import { isAdmin, isMaster } from "@/lib/roles";
 import { MAX_PRICE_CENTS, MAX_SQUARES, MIN_PRICE_CENTS, MIN_SQUARES, PRICE_STEP_CENTS } from "@/lib/rules";
 import {
+  assertCanManageOrder,
+  assertCanManageRaffle,
   createRaffle,
   deleteRaffle,
   drawRaffle,
@@ -39,6 +41,17 @@ async function run(fn: () => Promise<string | void>): Promise<AdminResult> {
   try {
     const msg = await fn();
     return { ok: msg || "Pronto." };
+  } catch (e) {
+    if (e instanceof RuleError) return { error: e.message };
+    throw e;
+  }
+}
+
+/** Devolve o erro se a rifa não for da admin (a master pode todas); null se pode mexer. */
+async function guardRaffle(admin: Awaited<ReturnType<typeof assertAdmin>>, raffleId: string): Promise<AdminResult | null> {
+  try {
+    await assertCanManageRaffle(admin, raffleId);
+    return null;
   } catch (e) {
     if (e instanceof RuleError) return { error: e.message };
     throw e;
@@ -134,9 +147,11 @@ export async function createRaffleAction(_: AdminResult, form: FormData): Promis
 }
 
 export async function setPrizePodAction(raffleId: string, podId: string): Promise<AdminResult> {
-  await assertAdmin();
+  const admin = await assertAdmin();
   if (!uuid.safeParse(raffleId).success) return { error: "Rifa inválida." };
   if (podId && !getPod(podId)) return { error: "Escolha um pod da lista." };
+  const denied = await guardRaffle(admin, raffleId);
+  if (denied) return denied;
   return run(async () => {
     await setRafflePrizePod(raffleId, podId || null);
     revalidatePath("/");
@@ -147,8 +162,10 @@ export async function setPrizePodAction(raffleId: string, podId: string): Promis
 }
 
 export async function changePriceAction(raffleId: string, input: { delta?: number; value?: string }): Promise<AdminResult> {
-  await assertAdmin();
+  const admin = await assertAdmin();
   if (!uuid.safeParse(raffleId).success) return { error: "Rifa inválida." };
+  const denied = await guardRaffle(admin, raffleId);
+  if (denied) return denied;
   return run(async () => {
     if (input.value !== undefined) {
       const value = parseBRLToCents(input.value);
@@ -166,8 +183,10 @@ export async function changePriceAction(raffleId: string, input: { delta?: numbe
 }
 
 export async function setStatusAction(raffleId: string, status: "OPEN" | "CLOSED"): Promise<AdminResult> {
-  await assertAdmin();
+  const admin = await assertAdmin();
   if (!uuid.safeParse(raffleId).success || !["OPEN", "CLOSED"].includes(status)) return { error: "Pedido inválido." };
+  const denied = await guardRaffle(admin, raffleId);
+  if (denied) return denied;
   return run(async () => {
     await setRaffleStatus(raffleId, status);
     revalidatePath(`/admin/rifas/${raffleId}`);
@@ -178,9 +197,11 @@ export async function setStatusAction(raffleId: string, status: "OPEN" | "CLOSED
 }
 
 export async function drawAction(raffleId: string, manualSquareId?: string): Promise<AdminResult> {
-  await assertAdmin();
+  const admin = await assertAdmin();
   if (!uuid.safeParse(raffleId).success || (manualSquareId && !uuid.safeParse(manualSquareId).success))
     return { error: "Pedido inválido." };
+  const denied = await guardRaffle(admin, raffleId);
+  if (denied) return denied;
   return run(async () => {
     const label = await drawRaffle(raffleId, manualSquareId || undefined);
     revalidatePath(`/admin/rifas/${raffleId}`);
@@ -191,8 +212,10 @@ export async function drawAction(raffleId: string, manualSquareId?: string): Pro
 }
 
 export async function deleteRaffleAction(raffleId: string): Promise<AdminResult> {
-  await assertAdmin();
+  const admin = await assertAdmin();
   if (!uuid.safeParse(raffleId).success) return { error: "Rifa inválida." };
+  const denied = await guardRaffle(admin, raffleId);
+  if (denied) return denied;
   const result = await run(() => deleteRaffle(raffleId));
   if (result.error) return result;
   revalidatePath("/");
@@ -200,8 +223,14 @@ export async function deleteRaffleAction(raffleId: string): Promise<AdminResult>
 }
 
 export async function reviewOrderAction(orderId: string, approve: boolean, note: string): Promise<AdminResult> {
-  await assertAdmin();
+  const admin = await assertAdmin();
   if (!uuid.safeParse(orderId).success) return { error: "Reserva inválida." };
+  try {
+    await assertCanManageOrder(admin, orderId);
+  } catch (e) {
+    if (e instanceof RuleError) return { error: e.message };
+    throw e;
+  }
   return run(async () => {
     await reviewOrder(orderId, approve, note.trim().slice(0, 200));
     revalidatePath("/admin/comprovantes");
@@ -230,7 +259,9 @@ export async function saveContactAction(_: AdminResult, form: FormData): Promise
 }
 
 export async function setOwnerAction(raffleId: string, ownerId: string): Promise<AdminResult> {
-  await assertAdmin();
+  const admin = await assertAdmin();
+  // Mudar a dona muda quem enxerga a rifa: só a master pode
+  if (!isMaster(admin.role)) return { error: "Só a master pode passar uma rifa para outra admin." };
   if (!uuid.safeParse(raffleId).success || !uuid.safeParse(ownerId).success) return { error: "Pedido inválido." };
   return run(async () => {
     await setRaffleOwner(raffleId, ownerId);

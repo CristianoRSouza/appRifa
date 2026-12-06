@@ -2,15 +2,23 @@ import Link from "next/link";
 import { Badge, ProgressBar } from "@/components/ui";
 import { formatDate, prizeText, RAFFLE_STATUS_TEXT } from "@/lib/format";
 import { formatBRL } from "@/lib/money";
-import { listRaffles } from "@/server/raffles";
+import { audienceOf, listRaffles } from "@/server/raffles";
+import { requireAdmin } from "@/server/session";
+import { isMaster } from "@/lib/roles";
 
 export const metadata = { title: "Painel" };
 
 export default async function AdminHome() {
-  const raffles = await listRaffles({ onlyActive: false });
+  const admin = await requireAdmin();
+  const raffles = await listRaffles({ onlyActive: false, audience: audienceOf(admin) });
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-extrabold">Suas rifas</h1>
+      <h1 className="mb-1 text-2xl font-extrabold">{isMaster(admin.role) ? "Todas as rifas" : "Suas rifas"}</h1>
+      <p className="mb-4 text-sm text-muted">
+        {isMaster(admin.role)
+          ? "Como master, você vê as rifas de todas as admins."
+          : "Só os seus clientes (quem se cadastrou pelo seu link) veem estas rifas."}
+      </p>
       {raffles.length === 0 ? (
         <div className="card p-8 text-center text-muted">
           Nenhuma rifa ainda. <Link className="font-semibold text-gold" href="/admin/rifas/nova">Criar a primeira</Link>

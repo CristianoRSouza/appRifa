@@ -9,6 +9,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "@/server/password";
 import { clientIp, createSession, destroySession } from "@/server/session";
 import { isAdmin } from "@/lib/roles";
+import { attachClient, findAdminByInvite, findSelectableAdmin, inviteFromCookie } from "@/server/invites";
 
 export type FormState = { error?: string; values?: Record<string, string> };
 
@@ -44,6 +45,7 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
     nickname: String(form.get("nickname") ?? ""),
     phone: String(form.get("phone") ?? ""),
     email: String(form.get("email") ?? ""),
+    adminId: String(form.get("adminId") ?? ""),
   };
   const ip = await clientIp();
   if (!rateLimit(`register:${ip}`, 5, 10 * 60_000).ok)
@@ -52,13 +54,18 @@ export async function registerAction(_: FormState, form: FormData): Promise<Form
   const parsed = registerSchema.safeParse({ ...values, email: values.email.trim(), password: form.get("password") });
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
 
+  // A conta nasce cliente de uma admin: a do link de convite (travada) ou a escolhida no select.
+  // Depois disso o jogador não troca sozinho; só a master troca.
+  const inviter = (await findAdminByInvite(await inviteFromCookie())) ?? (await findSelectableAdmin(values.adminId));
+  if (!inviter) return { error: "Escolha a sua admin para terminar o cadastro.", values };
+
   const { name, nickname, phone, email, password } = parsed.data;
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
   if (existing.length) return { error: "Já existe uma conta com este e-mail. Entre com sua senha.", values };
 
   const [user] = await db
     .insert(users)
-    .values({ name: name.replace(/\s+/g, " "), nickname, phone, email, passwordHash: await hashPassword(password) }) // papel sempre USER: ninguém vira admin pelo cadastro
+    .values({ name: name.replace(/\s+/g, " "), nickname, phone, email, passwordHash: await hashPassword(password), adminId: inviter.id }) // papel sempre USER: ninguém vira admin pelo cadastro
     .onConflictDoNothing({ target: users.email })
     .returning({ id: users.id });
   if (!user) return { error: "Já existe uma conta com este e-mail. Entre com sua senha.", values };
@@ -93,6 +100,12 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   const ok = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok) return { error: "E-mail ou senha incorretos.", values };
   if (user.blocked) return { error: "Esta conta está bloqueada. Fale com a administração.", values };
+
+  // Jogador ainda sem admin que entra depois de abrir um link de convite vira cliente dela
+  if (user.role === "USER") {
+    const inviter = await findAdminByInvite(await inviteFromCookie());
+    if (inviter) await attachClient(user.id, inviter.id);
+  }
 
   await createSession(user.id);
   const next = safeNext(form.get("next"));

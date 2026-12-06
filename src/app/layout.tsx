@@ -3,7 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { logoutAction } from "@/app/actions/auth";
 import { APP_NAME } from "@/lib/brand";
-import { countPendingReviews } from "@/server/raffles";
+import { audienceOf, countPendingReviews } from "@/server/raffles";
 import { getCurrentUser } from "@/server/session";
 import "./globals.css";
 import { isAdmin } from "@/lib/roles";
@@ -20,7 +20,7 @@ export const viewport: Viewport = { themeColor: "#0b0d12" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
-  const pending = isAdmin(user?.role) ? await countPendingReviews() : 0;
+  const pending = user && isAdmin(user.role) ? await countPendingReviews(audienceOf(user) ?? user.id) : 0;
 
   return (
     <html lang="pt-BR" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>

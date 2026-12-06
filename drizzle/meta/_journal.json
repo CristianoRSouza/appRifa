@@ -43,6 +43,13 @@
       "when": 1796538505499,
       "tag": "0005_nivel_master",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796539291412,
+      "tag": "0006_cliente_por_admin",
+      "breakpoints": true
     }
   ]
 }

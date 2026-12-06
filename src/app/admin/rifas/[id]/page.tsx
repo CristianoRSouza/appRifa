@@ -6,15 +6,19 @@ import { OrderReviewList } from "@/components/admin/review-list";
 import { Badge } from "@/components/ui";
 import { formatDate, formatDateTime, prizeText, RAFFLE_STATUS_TEXT } from "@/lib/format";
 import { formatBRL } from "@/lib/money";
-import { getRaffleForAdmin, listAdmins, listOrdersForAdmin } from "@/server/raffles";
+import { audienceOf, canSeeRaffle, getRaffleForAdmin, listAdmins, listOrdersForAdmin } from "@/server/raffles";
+import { requireAdmin } from "@/server/session";
+import { isMaster } from "@/lib/roles";
 
 export default async function AdminRafflePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
+  const admin = await requireAdmin();
   const data = await getRaffleForAdmin(id);
-  if (!data) notFound();
+  // Rifa de outra admin: para esta admin, ela não existe
+  if (!data || !canSeeRaffle(admin, data.raffle.ownerId)) notFound();
   const { raffle, squares } = data;
-  const orders = await listOrdersForAdmin({ raffleId: id });
+  const orders = await listOrdersForAdmin({ audience: audienceOf(admin) ?? admin.id, raffleId: id });
   const admins = await listAdmins();
   const paid = squares.filter((s) => s.status === "PAID");
   const confirmedTotal = orders.filter((o) => o.status === "APPROVED").reduce((sum, o) => sum + o.totalCents, 0);
@@ -64,7 +68,7 @@ export default async function AdminRafflePage({ params }: { params: Promise<{ id
         </div>
       </div>
 
-      <OwnerControl raffleId={raffle.id} current={raffle.ownerId} admins={admins} />
+      {isMaster(admin.role) && <OwnerControl raffleId={raffle.id} current={raffle.ownerId} admins={admins} />}
 
       {raffle.prizeType === "POD" && <PodControl raffleId={raffle.id} current={raffle.prizePod} editable={raffle.status !== "DRAWN"} />}
 

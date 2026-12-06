@@ -2,10 +2,14 @@ import Link from "next/link";
 import { Badge, PriceTag, ProgressBar } from "@/components/ui";
 import { formatDate, prizeText, RAFFLE_STATUS_TEXT } from "@/lib/format";
 import { PodImage } from "@/components/pod-image";
-import { listRaffles } from "@/server/raffles";
+import { audienceOf, listRaffles } from "@/server/raffles";
+import { getCurrentUser } from "@/server/session";
 
-export default async function Home() {
-  const raffles = await listRaffles({ onlyActive: true });
+export default async function Home({ searchParams }: { searchParams: Promise<{ convite?: string }> }) {
+  const { convite } = await searchParams;
+  const user = await getCurrentUser();
+  const audience = user ? audienceOf(user) : null;
+  const raffles = await listRaffles({ onlyActive: true, audience });
 
   return (
     <div>
@@ -19,7 +23,31 @@ export default async function Home() {
         </p>
       </section>
 
-      {raffles.length === 0 ? (
+      {convite === "invalido" && (
+        <p className="mb-4 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-sm text-bad">Este link de convite não existe ou não vale mais. Peça um novo para a sua admin.</p>
+      )}
+      {convite === "outra" && (
+        <p className="mb-4 rounded-xl border border-gold/30 bg-gold/10 px-3.5 py-2.5 text-sm text-gold">
+          Sua conta já é cliente de outra admin. Para trocar, fale com a administração.
+        </p>
+      )}
+      {!user ? (
+        <div className="card space-y-3 p-6 text-center">
+          <p className="font-semibold">As rifas são exclusivas de cada admin.</p>
+          <p className="text-sm text-muted">
+            Para participar, crie sua conta e escolha a sua admin (ou abra o <strong className="text-ink">link de convite</strong> que ela te mandou).
+          </p>
+          <div className="flex justify-center gap-2">
+            <Link href="/cadastrar" className="btn-gold inline-block px-5 py-2">Criar conta</Link>
+            <Link href="/entrar" className="btn-ghost inline-block px-5 py-2">Entrar</Link>
+          </div>
+        </div>
+      ) : audience === null ? (
+        <div className="card space-y-2 p-6 text-center">
+          <p className="font-semibold">Sua conta ainda não está ligada a nenhuma admin.</p>
+          <p className="text-sm text-muted">Abra o link de convite que a sua admin te mandou ou fale com a administração.</p>
+        </div>
+      ) : raffles.length === 0 ? (
         <div className="card p-8 text-center text-muted">Nenhuma rifa no momento. Volte em breve!</div>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">

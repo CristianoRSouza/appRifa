@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
 import { isMaster } from "@/lib/roles";
-import { changeOwnPassword, createAdminAccount, resetPersonPassword, setPersonBlocked, setPersonRole } from "@/server/master";
+import { changeOwnPassword, createAdminAccount, resetPersonPassword, setClientAdmin, setPersonBlocked, setPersonRole } from "@/server/master";
 import { RuleError } from "@/server/raffles";
 import { createSession, getCurrentUser, requireUser } from "@/server/session";
 
@@ -67,7 +67,17 @@ export async function setRoleAction(targetId: string, role: "USER" | "ADMIN"): P
   return guard(async () => {
     await setPersonRole(me.id, targetId, role);
     revalidatePath("/admin");
-    return { ok: role === "ADMIN" ? "Agora é admin." : "Deixou de ser admin. As rifas dela passaram para você." };
+    return { ok: role === "ADMIN" ? "Agora é admin, com link de convite próprio." : "Deixou de ser admin. As rifas e os clientes dela passaram para você." };
+  });
+}
+
+export async function setClientAdminAction(targetId: string, adminId: string): Promise<MasterResult> {
+  const me = await assertMaster();
+  if (!uuid.safeParse(targetId).success || !uuid.safeParse(adminId).success) return { error: "Pedido inválido." };
+  return guard(async () => {
+    await setClientAdmin(me.id, targetId, adminId);
+    revalidatePath("/");
+    return { ok: "Admin do cliente atualizada. Ele passa a ver só as rifas dela." };
   });
 }
 

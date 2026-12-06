@@ -2,6 +2,7 @@
 // Uso:   npm run admin -- email@exemplo.com "Nome Completo" 41999999999
 // Master: npm run admin -- email@exemplo.com "Nome Completo" 41999999999 --master
 // A senha é pedida no terminal (não fica no histórico de comandos) ou vem de ADMIN_PASSWORD.
+import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import pg from "pg";
 import { hashPassword } from "./hash-password.mjs";
@@ -30,15 +31,18 @@ if (password.length < 10) {
 }
 
 const digits = phone.replace(/\D/g, "");
+// Código do link de convite (/c/<código>) que a admin manda para os clientes
+const inviteCode = () => Array.from(randomBytes(8), (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 const nickname = name.trim().split(/\s+/)[0].slice(0, 20) || "Admin";
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
 const res = await client.query(
-  `insert into users (name, nickname, email, phone, whatsapp, password_hash, role)
-   values ($1, $2, $3, $4, $4, $5, $6)
-   on conflict (email) do update set role = excluded.role, password_hash = excluded.password_hash, blocked = false
+  `insert into users (name, nickname, email, phone, whatsapp, password_hash, role, invite_code)
+   values ($1, $2, $3, $4, $4, $5, $6, $7)
+   on conflict (email) do update set role = excluded.role, password_hash = excluded.password_hash, blocked = false,
+     admin_id = null, invite_code = coalesce(users.invite_code, excluded.invite_code)
    returning id`,
-  [name.trim().replace(/\s+/g, " "), nickname, email.trim().toLowerCase(), digits, await hashPassword(password), role],
+  [name.trim().replace(/\s+/g, " "), nickname, email.trim().toLowerCase(), digits, await hashPassword(password), role, inviteCode()],
 );
 // Derruba sessões antigas dessa conta
 await client.query("delete from sessions where user_id = $1", [res.rows[0].id]);

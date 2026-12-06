@@ -1,27 +1,27 @@
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { raffles } from "@/db/schema";
 import { SquarePicker } from "@/components/square-picker";
 import { Alert, Badge, PriceTag } from "@/components/ui";
 import { formatDate, prizeText, RAFFLE_STATUS_TEXT } from "@/lib/format";
 import { PodImage } from "@/components/pod-image";
 import { getRaffleForPlayer } from "@/server/raffles";
-import { getCurrentUser } from "@/server/session";
+import { getCurrentUser, requireUser } from "@/server/session";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) return {};
-  const [r] = await db.select({ title: raffles.title }).from(raffles).where(eq(raffles.id, id)).limit(1);
-  return r ? { title: r.title } : {};
+  // O título só aparece para quem pode ver a rifa (senão vazaria pelo título da aba / prévia do link)
+  const user = await getCurrentUser();
+  if (!user) return {};
+  const data = await getRaffleForPlayer(id, user);
+  return data ? { title: data.raffle.title } : {};
 }
 
 export default async function RafflePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const user = await getCurrentUser();
-  const data = await getRaffleForPlayer(id, user?.id ?? null);
+  const user = await requireUser(`/rifa/${id}`); // cada rifa é só para os clientes da admin dela
+  const data = await getRaffleForPlayer(id, user);
   if (!data) notFound();
   const { raffle, squares, winner } = data;
   const status = RAFFLE_STATUS_TEXT[raffle.status];

@@ -5,6 +5,7 @@ import {
   createAdminAction,
   resetPasswordAction,
   setBlockedAction,
+  setClientAdminAction,
   setRoleAction,
   type MasterResult,
 } from "@/app/actions/master";
@@ -64,9 +65,24 @@ export function CreateAdminForm() {
   );
 }
 
-export function PersonActions({ id, role, blocked, name }: { id: string; role: "USER" | "ADMIN" | "MASTER"; blocked: boolean; name: string }) {
+export function PersonActions({
+  id,
+  role,
+  blocked,
+  name,
+  adminId,
+  admins,
+}: {
+  id: string;
+  role: "USER" | "ADMIN" | "MASTER";
+  blocked: boolean;
+  name: string;
+  adminId: string | null;
+  admins: { id: string; name: string }[];
+}) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<MasterResult>({});
+  const [clientOf, setClientOf] = useState(adminId ?? "");
   if (role === "MASTER") return null;
   const run = (fn: () => Promise<MasterResult>, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -74,6 +90,25 @@ export function PersonActions({ id, role, blocked, name }: { id: string; role: "
   };
   return (
     <div className="space-y-2">
+      {role === "USER" && (
+        <div className="flex gap-2">
+          <select className="field py-1.5 text-sm" value={clientOf} onChange={(e) => setClientOf(e.target.value)} aria-label={`Admin de ${name}`}>
+            {!adminId && <option value="">Sem admin (não vê rifas)</option>}
+            {admins.map((a) => (
+              <option key={a.id} value={a.id}>
+                Cliente de {a.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn-ghost px-3 py-1.5 text-xs"
+            disabled={pending || !clientOf || clientOf === (adminId ?? "")}
+            onClick={() => run(() => setClientAdminAction(id, clientOf))}
+          >
+            Mudar
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {role === "USER" ? (
           <button className="btn-ghost px-3 py-1.5 text-xs" disabled={pending} onClick={() => run(() => setRoleAction(id, "ADMIN"), `Tornar ${name} admin?`)}>
@@ -83,7 +118,7 @@ export function PersonActions({ id, role, blocked, name }: { id: string; role: "
           <button
             className="btn-ghost px-3 py-1.5 text-xs"
             disabled={pending}
-            onClick={() => run(() => setRoleAction(id, "USER"), `Tirar o acesso de admin de ${name}? As rifas dela passam para você.`)}
+            onClick={() => run(() => setRoleAction(id, "USER"), `Tirar o acesso de admin de ${name}? As rifas e os clientes dela passam para você, e o link de convite dela para de funcionar.`)}
           >
             Tirar admin
           </button>

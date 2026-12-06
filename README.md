@@ -111,3 +111,15 @@ Quando o app também rodar no Railway, use a URL **interna** (`DATABASE_URL` do 
 - Ao tirar o acesso de uma admin, as rifas dela passam para a master.
 - Uma conta bloqueada sai na hora e não consegue entrar.
 - A conta master só é criada pelo terminal: `npm run admin -- email "Nome Completo" telefone --master` (no Railway: `npm run railway:admin -- ... --master`).
+
+## Cada admin com os seus clientes
+
+As rifas de uma admin são invisíveis para os clientes das outras.
+
+- Cada admin tem um **link de convite** (`/c/<código>`) em **Meu link e WhatsApp**, com botões de copiar e de compartilhar no WhatsApp.
+- Todo cadastro fica ligado a uma admin. Quem chega pelo link da Manuela já vem com ela escolhida, sem poder mudar. Quem chega sem link escolhe a admin num select obrigatório, que lista só as admins ativas, com o primeiro nome e as 4 primeiras letras do segundo (a master não aparece). O servidor confere a escolha: mandar outro id à mão não funciona.
+- O jogador não troca de admin sozinho, nem em "Minha conta".
+- O filtro é aplicado no servidor, em todo lugar: na lista de rifas, na página da rifa (a de outra admin responde 404 e não mostra nem o título), na escolha de casas, no comprovante e em todas as ações do painel.
+- No painel, a admin só vê e gerencia as próprias rifas e escolhas. A master vê todas.
+- Um jogador que já é cliente de uma admin não muda sozinho ao abrir o link de outra. Só a master troca, na área Master (campo "Cliente de").
+- Quando a master tira o acesso de uma admin, as rifas e os clientes dela passam para a master, e o link dela para de funcionar.

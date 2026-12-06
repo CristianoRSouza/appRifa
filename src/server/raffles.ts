@@ -10,6 +10,42 @@ import { MAX_OPEN_ORDERS_PER_USER, MAX_PENDING_SQUARES_PER_RAFFLE, MAX_PRICE_CEN
 
 export class RuleError extends Error {}
 
+/**
+ * Separação por admin: cada admin só enxerga e gerencia as PRÓPRIAS rifas, e cada jogador só enxerga as
+ * rifas da admin de quem é cliente. A master enxerga tudo.
+ */
+export type Viewer = { id: string; role: Role; adminId: string | null };
+
+/** De qual admin são as rifas que a pessoa enxerga: "ALL" (master), o próprio id (admin) ou a admin dela (jogador). */
+export function audienceOf(v: Viewer): string | "ALL" | null {
+  if (v.role === "MASTER") return "ALL";
+  if (v.role === "ADMIN") return v.id;
+  return v.adminId;
+}
+
+export function canSeeRaffle(v: Viewer, ownerId: string | null) {
+  const audience = audienceOf(v);
+  return audience === "ALL" || (audience !== null && audience === ownerId);
+}
+
+const ownerFilter = (audience: string | "ALL") => (audience === "ALL" ? undefined : eq(raffles.ownerId, audience));
+
+/** Para as ações da admin: a rifa precisa ser dela (ou quem pede é a master). Senão, finge que não existe. */
+export async function assertCanManageRaffle(actor: Viewer, raffleId: string) {
+  const [r] = await db.select({ ownerId: raffles.ownerId }).from(raffles).where(eq(raffles.id, raffleId)).limit(1);
+  if (!r || !isAdmin(actor.role) || !canSeeRaffle(actor, r.ownerId)) throw new RuleError("Rifa não encontrada.");
+}
+
+export async function assertCanManageOrder(actor: Viewer, orderId: string) {
+  const [r] = await db
+    .select({ ownerId: raffles.ownerId })
+    .from(orders)
+    .innerJoin(raffles, eq(raffles.id, orders.raffleId))
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  if (!r || !isAdmin(actor.role) || !canSeeRaffle(actor, r.ownerId)) throw new RuleError("Reserva não encontrada.");
+}
+
 const owner = alias(users, "owner");
 
 /**
@@ -25,7 +61,8 @@ async function releaseSquares(tx: Tx | typeof db, orderIds: string[]) {
 
 // ---------- Leitura pública ----------
 
-export async function listRaffles(opts: { onlyActive: boolean }) {
+export async function listRaffles(opts: { onlyActive: boolean; audience: string | "ALL" | null }) {
+  if (opts.audience === null) return []; // jogador sem admin (ou visitante): não vê rifa nenhuma
   const sold = db
     .select({ raffleId: squares.raffleId, taken: count().as("taken") })
     .from(squares)
@@ -49,7 +86,7 @@ export async function listRaffles(opts: { onlyActive: boolean }) {
     })
     .from(raffles)
     .leftJoin(sold, eq(sold.raffleId, raffles.id))
-    .where(opts.onlyActive ? inArray(raffles.status, ["OPEN", "CLOSED", "DRAWN"]) : undefined)
+    .where(and(opts.onlyActive ? inArray(raffles.status, ["OPEN", "CLOSED", "DRAWN"]) : undefined, ownerFilter(opts.audience)))
     .orderBy(sql`case ${raffles.status} when 'OPEN' then 0 when 'CLOSED' then 1 else 2 end`, desc(raffles.createdAt));
   return rows;
 }
@@ -58,9 +95,11 @@ export async function listRaffles(opts: { onlyActive: boolean }) {
  * Cartela para quem joga. Mostra o estado de cada casa, quais são do próprio usuário e, nas casas
  * já confirmadas pela admin, o apelido de quem ficou com ela (nunca nome completo, telefone ou e-mail).
  */
-export async function getRaffleForPlayer(raffleId: string, viewerId: string | null) {
+export async function getRaffleForPlayer(raffleId: string, viewer: Viewer) {
+  const viewerId = viewer.id;
   const [raffle] = await db.select().from(raffles).where(eq(raffles.id, raffleId)).limit(1);
-  if (!raffle) return null;
+  // Rifa de outra admin: responde como se não existisse (não revela nem o título)
+  if (!raffle || !canSeeRaffle(viewer, raffle.ownerId)) return null;
   const rows = await db
     .select({
       id: squares.id,
@@ -113,6 +152,8 @@ export async function createOrder(userId: string, raffleId: string, squareIds: s
     // Trava a rifa: duas escolhas simultâneas nunca pegam a mesma casa nem leem um preço desatualizado
     const [raffle] = await tx.select().from(raffles).where(eq(raffles.id, raffleId)).for("update");
     if (!raffle) throw new RuleError("Rifa não encontrada.");
+    const [buyer] = await tx.select({ id: users.id, role: users.role, adminId: users.adminId }).from(users).where(eq(users.id, userId)).limit(1);
+    if (!buyer || !canSeeRaffle(buyer, raffle.ownerId)) throw new RuleError("Rifa não encontrada.");
     if (raffle.status !== "OPEN") throw new RuleError("As vendas desta rifa já foram encerradas.");
 
     const [{ open }] = await tx
@@ -237,14 +278,16 @@ export async function cancelOrder(userId: string, orderId: string) {
 }
 
 /** Comprovante só pode ser visto pelo dono da reserva ou pela admin. */
-export async function getProofForViewer(orderId: string, viewer: { id: string; role: Role }) {
+export async function getProofForViewer(orderId: string, viewer: Viewer) {
   const [order] = await db
-    .select({ userId: orders.userId, proofFile: orders.proofFile, proofMime: orders.proofMime })
+    .select({ userId: orders.userId, proofFile: orders.proofFile, proofMime: orders.proofMime, ownerId: raffles.ownerId })
     .from(orders)
+    .innerJoin(raffles, eq(raffles.id, orders.raffleId))
     .where(eq(orders.id, orderId))
     .limit(1);
   if (!order?.proofFile || !order.proofMime) return null;
-  if (!isAdmin(viewer.role) && viewer.id !== order.userId) return null;
+  const isAdminOfRaffle = isAdmin(viewer.role) && canSeeRaffle(viewer, order.ownerId);
+  if (!isAdminOfRaffle && viewer.id !== order.userId) return null;
   return { file: order.proofFile, mime: order.proofMime };
 }
 
@@ -392,8 +435,9 @@ export async function reviewOrder(orderId: string, approve: boolean, note: strin
   });
 }
 
-export async function listOrdersForAdmin(filter: { status?: "UNDER_REVIEW"; raffleId?: string }) {
+export async function listOrdersForAdmin(filter: { audience: string | "ALL"; status?: "UNDER_REVIEW"; raffleId?: string }) {
   const where = and(
+    ownerFilter(filter.audience),
     filter.status ? eq(orders.status, filter.status) : undefined,
     filter.raffleId ? eq(orders.raffleId, filter.raffleId) : undefined,
   );
@@ -447,8 +491,12 @@ export async function getRaffleForAdmin(raffleId: string) {
   return { raffle, responsible: { name: row.ownerName ?? "", whatsapp: row.ownerWhatsapp ?? "" }, squares: rows };
 }
 
-export async function countPendingReviews() {
-  const [{ n }] = await db.select({ n: count() }).from(orders).where(eq(orders.status, "UNDER_REVIEW"));
+export async function countPendingReviews(audience: string | "ALL") {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(orders)
+    .innerJoin(raffles, eq(raffles.id, orders.raffleId))
+    .where(and(eq(orders.status, "UNDER_REVIEW"), ownerFilter(audience)));
   return n;
 }
 
@@ -456,7 +504,7 @@ export async function setAdminWhatsapp(adminId: string, whatsapp: string) {
   await db.update(users).set({ whatsapp }).where(and(eq(users.id, adminId), inArray(users.role, ["ADMIN", "MASTER"])));
 }
 
-/** Passa a rifa para outra admin (os comprovantes passam a ir para o WhatsApp dela). */
+/** Passa a rifa para outra admin (só a master): os clientes dela passam a ver, e os comprovantes vão para o WhatsApp dela. */
 export async function setRaffleOwner(raffleId: string, ownerId: string) {
   const [admin] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), inArray(users.role, ["ADMIN", "MASTER"]))).limit(1);
   if (!admin) throw new RuleError("Escolha uma admin válida.");

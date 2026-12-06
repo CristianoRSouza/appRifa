@@ -4,6 +4,8 @@ import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, raffles, sessions, squares, users } from "@/db/schema";
 import type { Role } from "@/lib/roles";
+import { alias } from "drizzle-orm/pg-core";
+import { newInviteCode } from "./invites";
 import { hashPassword, verifyPassword } from "./password";
 import { RuleError } from "./raffles";
 
@@ -25,11 +27,16 @@ export type Person = {
   role: Role;
   blocked: boolean;
   createdAt: Date;
+  adminId: string | null;
+  adminName: string | null;
+  inviteCode: string | null;
   orders: number;
   paidSquares: number;
 };
 
 /** Todos os cadastros (jogadores e admins), com busca por nome, apelido, e-mail ou telefone. */
+const clientOf = alias(users, "client_of");
+
 export async function listPeople(opts: { search?: string; role?: Role | "ALL" } = {}): Promise<Person[]> {
   const term = (opts.search ?? "").trim().slice(0, 60);
   const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -65,12 +72,16 @@ export async function listPeople(opts: { search?: string; role?: Role | "ALL" } 
       role: users.role,
       blocked: users.blocked,
       createdAt: users.createdAt,
+      adminId: users.adminId,
+      adminName: clientOf.name,
+      inviteCode: users.inviteCode,
       orders: sql<number>`coalesce(${orderCount.n}, 0)`.mapWith(Number),
       paidSquares: sql<number>`coalesce(${paidCount.n}, 0)`.mapWith(Number),
     })
     .from(users)
     .leftJoin(orderCount, eq(orderCount.userId, users.id))
     .leftJoin(paidCount, eq(paidCount.userId, users.id))
+    .leftJoin(clientOf, eq(clientOf.id, users.adminId))
     .where(filters.length ? and(...filters) : undefined)
     .orderBy(sql`case ${users.role} when 'MASTER' then 0 when 'ADMIN' then 1 else 2 end`, desc(users.createdAt))
     .limit(300);
@@ -105,6 +116,7 @@ export async function createAdminAccount(input: { name: string; email: string; p
       whatsapp: input.phone,
       passwordHash: await hashPassword(password),
       role: "ADMIN",
+      inviteCode: newInviteCode(),
     })
     .onConflictDoNothing({ target: users.email })
     .returning({ id: users.id });
@@ -120,9 +132,29 @@ export async function setPersonRole(actorId: string, targetId: string, role: "US
   const target = await loadTarget(actorId, targetId);
   if (target.role === role) return;
   await db.transaction(async (tx) => {
-    await tx.update(users).set({ role }).where(eq(users.id, targetId));
-    if (role === "USER") await tx.update(raffles).set({ ownerId: actorId }).where(eq(raffles.ownerId, targetId));
+    if (role === "ADMIN") {
+      const [row] = await tx.select({ code: users.inviteCode }).from(users).where(eq(users.id, targetId));
+      await tx.update(users).set({ role, adminId: null, inviteCode: row?.code ?? newInviteCode() }).where(eq(users.id, targetId));
+    } else {
+      // Ao deixar de ser admin: rifas e clientes dela passam para a master; o link dela para de funcionar
+      await tx.update(users).set({ role, inviteCode: null, adminId: actorId }).where(eq(users.id, targetId));
+      await tx.update(raffles).set({ ownerId: actorId }).where(eq(raffles.ownerId, targetId));
+      await tx.update(users).set({ adminId: actorId }).where(eq(users.adminId, targetId));
+    }
   });
+}
+
+/** Muda de qual admin o jogador é cliente (ele passa a ver só as rifas dela). */
+export async function setClientAdmin(actorId: string, targetId: string, adminId: string) {
+  const target = await loadTarget(actorId, targetId);
+  if (target.role !== "USER") throw new RuleError("Só jogadores são clientes de uma admin.");
+  const [admin] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, adminId), or(eq(users.role, "ADMIN"), eq(users.role, "MASTER"))))
+    .limit(1);
+  if (!admin) throw new RuleError("Escolha uma admin válida.");
+  await db.update(users).set({ adminId }).where(eq(users.id, targetId));
 }
 
 /** Gera uma senha nova para a pessoa e derruba as sessões abertas dela. */

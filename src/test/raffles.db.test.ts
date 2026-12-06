@@ -12,8 +12,15 @@ import {
   createOrder,
   createRaffle,
   drawRaffle,
+  assertCanManageOrder,
+  assertCanManageRaffle,
+  audienceOf,
+  countPendingReviews,
   getProofForViewer,
   getRaffleForPlayer,
+  listOrdersForAdmin,
+  listRaffles,
+  type Viewer,
   reviewOrder,
   RuleError,
   setRafflePrice,
@@ -22,16 +29,20 @@ import {
 } from "@/server/raffles";
 
 let n = 0;
-async function newUser(role: "USER" | "ADMIN" = "USER") {
+// Admin padrão dos testes: dona das rifas criadas sem dona explícita; os jogadores são clientes dela
+let ADM = "";
+const MASTER_VIEW: Viewer = { id: "00000000-0000-0000-0000-000000000000", role: "MASTER", adminId: null };
+
+async function newUser(role: "USER" | "ADMIN" = "USER", adminId: string | null = role === "USER" ? ADM : null) {
   const [u] = await db
     .insert(users)
-    .values({ name: `Pessoa ${++n}`, nickname: `Apelido${n}`, email: `p${n}-${Date.now()}@t.com`, phone: "13999990000", passwordHash: "x", role })
-    .returning({ id: users.id, role: users.role });
+    .values({ name: `Pessoa ${++n}`, nickname: `Apelido${n}`, email: `p${n}-${Date.now()}@t.com`, phone: "13999990000", passwordHash: "x", role, adminId })
+    .returning({ id: users.id, role: users.role, adminId: users.adminId });
   return u;
 }
 
 async function newRaffle(priceCents = 1000, ownerId?: string, labels = sequentialNumbers(40)) {
-  const dona = ownerId ?? (await newUser("ADMIN")).id;
+  const dona = ownerId ?? ADM;
   const id = await createRaffle({
     ownerId: dona,
     title: "Teste",
@@ -51,6 +62,7 @@ async function newRaffle(priceCents = 1000, ownerId?: string, labels = sequentia
 
 beforeEach(async () => {
   await db.execute(sql`truncate users, raffles, orders, squares, sessions cascade`);
+  ADM = (await newUser("ADMIN")).id;
 });
 
 afterAll(async () => {
@@ -131,7 +143,7 @@ describe("reserva", () => {
     await createOrder(u.id, id, [sq[0].id, sq[1].id, sq[2].id]);
     await expect(createOrder(u.id, id, [sq[3].id, sq[4].id, sq[5].id])).rejects.toThrow(/até 5 casas/);
     await createOrder(u.id, id, [sq[3].id, sq[4].id]); // completa as 5
-    const view = await getRaffleForPlayer(id, null);
+    const view = await getRaffleForPlayer(id, MASTER_VIEW);
     expect(view!.squares.filter((s) => s.status === "PENDING")).toHaveLength(5);
   });
 
@@ -148,7 +160,7 @@ describe("reserva", () => {
     const orderId = await createOrder(u.id, id, [sq[0].id]);
     const [o] = await db.select().from(orders).where(eq(orders.id, orderId));
     expect(o.status).toBe("UNDER_REVIEW");
-    const view = await getRaffleForPlayer(id, u.id);
+    const view = await getRaffleForPlayer(id, u);
     expect(view!.squares[0]).toMatchObject({ status: "PENDING", mine: true, owner: null });
   });
 
@@ -157,7 +169,7 @@ describe("reserva", () => {
     const { id, sq } = await newRaffle();
     const orderId = await createOrder(u.id, id, [sq[0].id]);
     await cancelOrder(u.id, orderId);
-    const view = await getRaffleForPlayer(id, null);
+    const view = await getRaffleForPlayer(id, MASTER_VIEW);
     expect(view!.squares[0].status).toBe("AVAILABLE");
   });
 });
@@ -166,14 +178,15 @@ describe("confirmação da admin", () => {
   it("outra pessoa não consegue anexar nem ver o comprovante", async () => {
     const dono = await newUser();
     const intruso = await newUser();
-    const admin = await newUser("ADMIN");
+    const outraAdmin = await newUser("ADMIN");
     const { id, sq } = await newRaffle();
     const orderId = await createOrder(dono.id, id, [sq[0].id]);
     await expect(attachProof(intruso.id, orderId, { name: "x.jpg", mime: "image/jpeg" })).rejects.toThrow(/não encontrada/);
     await attachProof(dono.id, orderId, { name: "x.jpg", mime: "image/jpeg" });
     expect(await getProofForViewer(orderId, intruso)).toBeNull();
     expect(await getProofForViewer(orderId, dono)).not.toBeNull();
-    expect(await getProofForViewer(orderId, admin)).not.toBeNull();
+    expect(await getProofForViewer(orderId, { id: ADM, role: "ADMIN", adminId: null })).not.toBeNull(); // a dona da rifa
+    expect(await getProofForViewer(orderId, outraAdmin)).toBeNull(); // admin de outra rifa não vê
   });
 
   it("confirmar vincula a casa ao jogador e mostra só o apelido; recusar libera", async () => {
@@ -185,7 +198,7 @@ describe("confirmação da admin", () => {
     await reviewOrder(o1, true, "");
     await reviewOrder(o2, false, "não pagou");
     const [dono] = await db.select().from(users).where(eq(users.id, u.id));
-    const view = await getRaffleForPlayer(id, outro.id);
+    const view = await getRaffleForPlayer(id, outro);
     expect(view!.squares[0]).toMatchObject({ status: "PAID", mine: false, owner: dono.nickname });
     expect(view!.squares[1]).toMatchObject({ status: "AVAILABLE", owner: null });
     // Nada de nome completo, telefone ou e-mail na cartela pública
@@ -204,15 +217,16 @@ describe("WhatsApp de cada admin", () => {
     const bia = await newUser("ADMIN");
     await setAdminWhatsapp(ana.id, "+55 41 9633-2747");
     await setAdminWhatsapp(bia.id, "+55 13 98888-1111");
-    const jogador = await newUser();
+    const clienteAna = await newUser("USER", ana.id);
+    const clienteBia = await newUser("USER", bia.id);
     const rAna = await newRaffle(1000, ana.id);
     const rBia = await newRaffle(1000, bia.id);
-    const o1 = await createOrder(jogador.id, rAna.id, [rAna.sq[0].id]);
-    const o2 = await createOrder(jogador.id, rBia.id, [rBia.sq[0].id]);
-    expect((await getOrderForUser(o1, jogador.id))!.ownerWhatsapp).toBe("+55 41 9633-2747");
-    expect((await getOrderForUser(o2, jogador.id))!.ownerWhatsapp).toBe("+55 13 98888-1111");
+    const o1 = await createOrder(clienteAna.id, rAna.id, [rAna.sq[0].id]);
+    const o2 = await createOrder(clienteBia.id, rBia.id, [rBia.sq[0].id]);
+    expect((await getOrderForUser(o1, clienteAna.id))!.ownerWhatsapp).toBe("+55 41 9633-2747");
+    expect((await getOrderForUser(o2, clienteBia.id))!.ownerWhatsapp).toBe("+55 13 98888-1111");
     await setRaffleOwner(rAna.id, bia.id);
-    expect((await getOrderForUser(o1, jogador.id))!.ownerWhatsapp).toBe("+55 13 98888-1111");
+    expect((await getOrderForUser(o1, clienteAna.id))!.ownerWhatsapp).toBe("+55 13 98888-1111");
   });
 
   it("jogador comum não vira responsável nem tem WhatsApp de admin", async () => {
@@ -249,7 +263,7 @@ describe("valor e sorteio", () => {
 
 describe("foto do pod", () => {
   async function podRaffle(prizePod: string | null) {
-    const dona = (await newUser("ADMIN")).id;
+    const dona = ADM; // a mesma admin de quem os jogadores de teste são clientes
     return createRaffle({
       ownerId: dona,
       title: "Pod",
@@ -267,7 +281,7 @@ describe("foto do pod", () => {
 
   it("guarda o pod do catálogo e mostra para o jogador", async () => {
     const id = await podRaffle("ignite-v80-arctic-gum");
-    const data = await getRaffleForPlayer(id, null);
+    const data = await getRaffleForPlayer(id, MASTER_VIEW);
     expect(data?.raffle.prizePod).toBe("ignite-v80-arctic-gum");
   });
 
@@ -296,5 +310,68 @@ describe("foto do pod", () => {
   it("rifa de dinheiro não aceita foto de pod", async () => {
     const { id } = await newRaffle();
     await expect(setRafflePrizePod(id, "ignite-v55-icy-mint")).rejects.toThrow(/rifa de Pod/);
+  });
+});
+
+describe("separação por admin", () => {
+  async function cenario() {
+    const ana = await newUser("ADMIN");
+    const bia = await newUser("ADMIN");
+    const clienteAna = await newUser("USER", ana.id);
+    const clienteBia = await newUser("USER", bia.id);
+    const rAna = await newRaffle(1000, ana.id);
+    const rBia = await newRaffle(1000, bia.id);
+    return { ana, bia, clienteAna, clienteBia, rAna, rBia };
+  }
+
+  it("o cliente só vê as rifas da admin dele", async () => {
+    const { clienteAna, clienteBia, rAna, rBia } = await cenario();
+    const daAna = await listRaffles({ onlyActive: true, audience: audienceOf(clienteAna) });
+    expect(daAna.map((r) => r.id)).toEqual([rAna.id]);
+    const daBia = await listRaffles({ onlyActive: true, audience: audienceOf(clienteBia) });
+    expect(daBia.map((r) => r.id)).toEqual([rBia.id]);
+    // Mesmo sabendo o endereço, a rifa da outra admin "não existe"
+    expect(await getRaffleForPlayer(rBia.id, clienteAna)).toBeNull();
+    expect(await getRaffleForPlayer(rAna.id, clienteAna)).not.toBeNull();
+  });
+
+  it("cliente de outra admin não consegue escolher casa", async () => {
+    const { clienteAna, rBia } = await cenario();
+    await expect(createOrder(clienteAna.id, rBia.id, [rBia.sq[0].id])).rejects.toThrow(/não encontrada/);
+  });
+
+  it("quem não tem admin não vê nem joga nada", async () => {
+    const { rAna } = await cenario();
+    const solto = await newUser("USER", null);
+    expect(await listRaffles({ onlyActive: true, audience: audienceOf(solto) })).toEqual([]);
+    expect(await getRaffleForPlayer(rAna.id, solto)).toBeNull();
+    await expect(createOrder(solto.id, rAna.id, [rAna.sq[0].id])).rejects.toThrow(/não encontrada/);
+  });
+
+  it("a admin só gerencia as próprias rifas e escolhas; a master gerencia todas", async () => {
+    const { ana, bia, clienteBia, rAna, rBia } = await cenario();
+    const oBia = await createOrder(clienteBia.id, rBia.id, [rBia.sq[0].id]);
+    await assertCanManageRaffle(ana, rAna.id);
+    await expect(assertCanManageRaffle(ana, rBia.id)).rejects.toThrow(/não encontrada/);
+    await expect(assertCanManageOrder(ana, oBia)).rejects.toThrow(/não encontrada/);
+    await assertCanManageOrder(bia, oBia);
+    await assertCanManageRaffle(MASTER_VIEW, rBia.id);
+    await assertCanManageOrder(MASTER_VIEW, oBia);
+    // Jogador nunca gerencia nada, nem a rifa da própria admin
+    await expect(assertCanManageRaffle(clienteBia, rBia.id)).rejects.toThrow(/não encontrada/);
+  });
+
+  it("listas e contadores do painel separados por admin", async () => {
+    const { ana, bia, clienteAna, clienteBia, rAna, rBia } = await cenario();
+    await createOrder(clienteAna.id, rAna.id, [rAna.sq[0].id]);
+    await createOrder(clienteBia.id, rBia.id, [rBia.sq[0].id]);
+    await createOrder(clienteBia.id, rBia.id, [rBia.sq[1].id]);
+    expect(await countPendingReviews(audienceOf(ana)!)).toBe(1);
+    expect(await countPendingReviews(audienceOf(bia)!)).toBe(2);
+    expect(await countPendingReviews("ALL")).toBe(3);
+    const pendAna = await listOrdersForAdmin({ audience: audienceOf(ana)!, status: "UNDER_REVIEW" });
+    expect(pendAna.every((o) => o.raffleId === rAna.id)).toBe(true);
+    const todas = await listRaffles({ onlyActive: false, audience: audienceOf(MASTER_VIEW) });
+    expect(todas.map((r) => r.id).sort()).toEqual([rAna.id, rBia.id, ...(await listRaffles({ onlyActive: false, audience: ADM })).map((r) => r.id)].sort());
   });
 });

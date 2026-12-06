@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { ROLE_TEXT, type Role } from "@/lib/roles";
 import { countPeople, listPeople } from "@/server/master";
+import { listAdmins } from "@/server/raffles";
 import { requireMaster } from "@/server/session";
 
 export const metadata: Metadata = { title: "Master" };
@@ -27,6 +28,7 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
     role === "ADMIN" ? p.role !== "USER" : true,
   );
   const totals = await countPeople();
+  const admins = (await listAdmins()).map((a) => ({ id: a.id, name: a.name }));
 
   const href = (papel: string) => {
     const params = new URLSearchParams();
@@ -94,6 +96,17 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
                       <dd>{p.whatsapp || <span className="text-bad">não cadastrado</span>}</dd>
                     </div>
                   )}
+                  {p.role === "USER" ? (
+                    <div>
+                      <dt className="text-xs text-muted">Cliente de</dt>
+                      <dd>{p.adminName ?? <span className="text-bad">ninguém</span>}</dd>
+                    </div>
+                  ) : (
+                    <div>
+                      <dt className="text-xs text-muted">Link de convite</dt>
+                      <dd className="font-mono text-xs">{p.inviteCode ? `/c/${p.inviteCode}` : "—"}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-xs text-muted">Cadastro</dt>
                     <dd>{formatDate(p.createdAt)}</dd>
@@ -105,7 +118,7 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
                     </dd>
                   </div>
                 </dl>
-                <PersonActions id={p.id} role={p.role} blocked={p.blocked} name={p.nickname || p.name} />
+                <PersonActions id={p.id} role={p.role} blocked={p.blocked} name={p.nickname || p.name} adminId={p.adminId} admins={admins} />
               </li>
             ))}
           </ul>

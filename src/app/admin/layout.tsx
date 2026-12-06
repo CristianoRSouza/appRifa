@@ -1,16 +1,16 @@
 import Link from "next/link";
-import { countPendingReviews, getAdminWhatsapp } from "@/server/raffles";
+import { audienceOf, countPendingReviews, getAdminWhatsapp } from "@/server/raffles";
 import { requireAdmin } from "@/server/session";
 import { isMaster } from "@/lib/roles";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin(); // toda página dentro de /admin exige a admin logada
-  const pending = await countPendingReviews();
+  const pending = await countPendingReviews(audienceOf(admin) ?? admin.id);
   const hasWhatsapp = !!(await getAdminWhatsapp(admin.id));
   const links = [
     { href: "/admin", text: "Rifas" },
     { href: "/admin/comprovantes", text: "Confirmar", count: pending },
-    { href: "/admin/config", text: "Meu WhatsApp", warn: !hasWhatsapp },
+    { href: "/admin/config", text: "Meu link e WhatsApp", warn: !hasWhatsapp },
     ...(isMaster(admin.role) ? [{ href: "/admin/master", text: "★ Master" }] : []),
   ];
   return (
@@ -27,7 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </div>
       {!hasWhatsapp && (
         <p className="mb-5 rounded-xl border border-gold/30 bg-gold/15 px-3.5 py-2.5 text-sm text-gold">
-          Cadastre seu WhatsApp em <Link href="/admin/config" className="font-bold underline">Meu WhatsApp</Link> para receber os
+          Cadastre seu WhatsApp em <Link href="/admin/config" className="font-bold underline">Meu link e WhatsApp</Link> para receber os
           comprovantes das suas rifas.
         </p>
       )}

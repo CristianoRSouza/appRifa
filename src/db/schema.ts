@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   integer,
   pgEnum,
@@ -39,6 +40,10 @@ export const users = pgTable("users", {
   role: roleEnum("role").notNull().default("USER"),
   // Conta bloqueada pela master: não entra e perde as sessões abertas
   blocked: boolean("blocked").notNull().default(false),
+  // Jogador: a admin de quem é cliente (só vê as rifas dela). Vem do link de convite usado no cadastro.
+  adminId: uuid("admin_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  // Admin: código do link de convite (/c/<código>) que ela manda para os clientes
+  inviteCode: text("invite_code").unique(),
   createdAt: createdAt(),
 });
 
