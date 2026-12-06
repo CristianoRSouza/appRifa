@@ -37,7 +37,7 @@ async function newUser(role: "USER" | "ADMIN" = "USER", adminId: string | null =
   const [u] = await db
     .insert(users)
     .values({ name: `Pessoa ${++n}`, nickname: `Apelido${n}`, email: `p${n}-${Date.now()}@t.com`, phone: "13999990000", passwordHash: "x", role, adminId })
-    .returning({ id: users.id, role: users.role, adminId: users.adminId });
+    .returning({ id: users.id, role: users.role, adminId: users.adminId, nickname: users.nickname });
   return u;
 }
 
@@ -258,6 +258,20 @@ describe("valor e sorteio", () => {
     expect(await drawRaffle(id)).toBe(sq[7].label);
     await expect(drawRaffle(id)).rejects.toThrow(/já foi sorteada/);
     await expect(createOrder(u.id, id, [sq[8].id])).rejects.toThrow(/encerradas/);
+  });
+
+  it("depois do sorteio, a lista traz o vencedor para o card", async () => {
+    const u = await newUser();
+    const { id, sq } = await newRaffle();
+    const antes = (await listRaffles({ onlyActive: true, audience: ADM })).find((r) => r.id === id)!;
+    expect(antes.winnerLabel).toBeNull();
+    const o = await createOrder(u.id, id, [sq[3].id]);
+    await reviewOrder(o, true, "");
+    await drawRaffle(id);
+    const depois = (await listRaffles({ onlyActive: true, audience: ADM })).find((r) => r.id === id)!;
+    expect(depois.status).toBe("DRAWN");
+    expect(depois.winnerLabel).toBe(sq[3].label);
+    expect(depois.winnerNickname).toBe(u.nickname);
   });
 });
 

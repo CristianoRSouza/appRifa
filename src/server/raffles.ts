@@ -69,6 +69,9 @@ export async function listRaffles(opts: { onlyActive: boolean; audience: string 
     .where(inArray(squares.status, ["RESERVED", "PENDING", "PAID"]))
     .groupBy(squares.raffleId)
     .as("sold");
+  // Casa sorteada e quem ficou com ela (para mostrar o vencedor no card)
+  const winSq = alias(squares, "win_sq");
+  const winUser = alias(users, "win_user");
   const rows = await db
     .select({
       id: raffles.id,
@@ -83,9 +86,14 @@ export async function listRaffles(opts: { onlyActive: boolean; audience: string 
       drawDate: raffles.drawDate,
       status: raffles.status,
       taken: sql<number>`coalesce(${sold.taken}, 0)`.mapWith(Number),
+      winnerLabel: winSq.label,
+      winnerNickname: winUser.nickname, // o que o jogador vê
+      winnerName: winUser.name, // só o painel da admin mostra
     })
     .from(raffles)
     .leftJoin(sold, eq(sold.raffleId, raffles.id))
+    .leftJoin(winSq, eq(winSq.id, raffles.winnerSquareId))
+    .leftJoin(winUser, eq(winUser.id, winSq.userId))
     .where(and(opts.onlyActive ? inArray(raffles.status, ["OPEN", "CLOSED", "DRAWN"]) : undefined, ownerFilter(opts.audience)))
     .orderBy(sql`case ${raffles.status} when 'OPEN' then 0 when 'CLOSED' then 1 else 2 end`, desc(raffles.createdAt));
   return rows;
